@@ -17,9 +17,11 @@ THRUST = 0
 TURN = 1
 ACTION_SIZE = 2
 
+Seed = int | Sequence[int]
+
 
 class World:
-    def __init__(self, config: WorldConfig, seeds: Sequence[int]) -> None:
+    def __init__(self, config: WorldConfig, seeds: Sequence[Seed]) -> None:
         self.config = config
         self.rngs = [np.random.default_rng(seed) for seed in seeds]
         c = config

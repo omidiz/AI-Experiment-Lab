@@ -9,21 +9,30 @@ import time
 
 import numpy as np
 
+from evolab.brains import genome_size, network_policy
 from evolab.config import WorldConfig
 from evolab.policies import greedy_policy
 from evolab.world import World
 
 
-def bench(steps: int = 300, agents: int = 32, worlds: int = 1) -> dict:
+def bench(steps: int = 300, agents: int = 32, worlds: int = 1, policy: str = "network") -> dict:
     config = WorldConfig(agents=agents)
     seeds = range(worlds)
     world = World(config, seeds)
-    policy = greedy_policy(config, seeds)
+    if policy == "network":
+        hidden = 16
+        shape = (worlds, agents, genome_size(hidden))
+        act = network_policy(np.random.default_rng(0).normal(0.0, 0.5, shape), hidden)
+    elif policy == "greedy":
+        act = greedy_policy(config, seeds)
+    else:
+        raise ValueError(f"unknown policy {policy!r}")
     start = time.perf_counter()
     for _ in range(steps):
-        world.step(policy(world.observe()))
+        world.step(act(world.observe()))
     elapsed = time.perf_counter() - start
     return {
+        "policy": policy,
         "numpy": np.__version__,
         "steps": steps,
         "agents": agents,

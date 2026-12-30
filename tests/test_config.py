@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import evolab
-from evolab.config import WorldConfig, load_config
+from evolab.config import ExperimentConfig, WorldConfig, load_config
 
 
 def write(tmp_path, text):
@@ -15,8 +15,8 @@ def write(tmp_path, text):
 
 
 def test_values_override_defaults(tmp_path):
-    config = load_config(write(tmp_path, "[world]\nagents = 7\n"))
-    assert config == WorldConfig(agents=7)
+    config = load_config(write(tmp_path, "[world]\nagents = 8\n"))
+    assert config == ExperimentConfig(WorldConfig(agents=8))
 
 
 @pytest.mark.parametrize(
@@ -27,6 +27,8 @@ def test_values_override_defaults(tmp_path):
         "[world]\nagents = 0\n",
         "[world]\nvision = 60.0\n",
         "[world]\nmove_cost = -1.0\n",
+        "[world]\nagents = 7\n",  # does not divide the population
+        "[evolution]\nelites = 128\n",
     ],
 )
 def test_mistakes_are_rejected(tmp_path, text):

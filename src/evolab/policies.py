@@ -11,7 +11,7 @@ import numpy as np
 
 from evolab import sensors
 from evolab.config import WorldConfig
-from evolab.world import ACTION_SIZE, THRUST, TURN, World
+from evolab.world import ACTION_SIZE, THRUST, TURN, Seed, World
 
 Policy = Callable[[np.ndarray], np.ndarray]
 
@@ -61,7 +61,7 @@ BASELINES: dict[str, Callable[[WorldConfig, Sequence[int]], Policy]] = {
 }
 
 
-def rollout(config: WorldConfig, seeds: Sequence[int], policy: Policy) -> World:
+def rollout(config: WorldConfig, seeds: Sequence[Seed], policy: Policy) -> World:
     """Run one full lifetime and return the final world."""
     world = World(config, seeds)
     for _ in range(config.steps):

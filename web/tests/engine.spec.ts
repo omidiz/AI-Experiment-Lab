@@ -15,18 +15,24 @@ test("the engine in the browser matches native Python and is fast enough", async
   const status = page.locator("#status");
   await expect(status).not.toHaveAttribute("data-state", "running", { timeout: 90_000 });
   await expect(status).toHaveAttribute("data-state", "done");
-  const browser: BenchResult = JSON.parse((await status.getAttribute("data-detail"))!);
+  const results: BenchResult[] = JSON.parse((await status.getAttribute("data-detail"))!);
+  expect(results.map((r) => r.policy)).toEqual(["network", "greedy"]);
 
-  const native: BenchResult = JSON.parse(
-    execFileSync("uv", ["run", "evolab", "bench", "--json"], { cwd: "..", encoding: "utf8" }),
-  );
-  expect(browser.eaten).toEqual(native.eaten);
-  expectClose(browser.position, native.position);
-  expectClose(browser.energy, native.energy);
+  for (const browser of results) {
+    const native: BenchResult = JSON.parse(
+      execFileSync("uv", ["run", "evolab", "bench", "--json", "--policy", browser.policy], {
+        cwd: "..",
+        encoding: "utf8",
+      }),
+    );
+    expect(browser.eaten).toEqual(native.eaten);
+    expectClose(browser.position, native.position);
+    expectClose(browser.energy, native.energy);
 
-  console.log(
-    `browser ${browser.steps_per_second.toFixed(0)} steps/s, ` +
-      `native ${native.steps_per_second.toFixed(0)} steps/s`,
-  );
-  expect(browser.steps_per_second).toBeGreaterThan(MIN_STEPS_PER_SECOND);
+    console.log(
+      `${browser.policy}: browser ${browser.steps_per_second.toFixed(0)} steps/s, ` +
+        `native ${native.steps_per_second.toFixed(0)} steps/s`,
+    );
+    expect(browser.steps_per_second).toBeGreaterThan(MIN_STEPS_PER_SECOND);
+  }
 });

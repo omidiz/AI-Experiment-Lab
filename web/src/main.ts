@@ -14,11 +14,11 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     show("error", `The engine could not start: ${data.message}`);
     return;
   }
-  const { agents, steps_per_second } = data.result;
+  const { agents, steps_per_second } = data.results[0];
   show(
     "done",
-    `${Math.round(steps_per_second)} steps per second with ${agents} agents`,
-    JSON.stringify(data.result),
+    `${Math.round(steps_per_second)} steps per second with ${agents} neural networks`,
+    JSON.stringify(data.results),
   );
 };
 worker.onerror = (event) => show("error", `The engine could not start: ${event.message}`);

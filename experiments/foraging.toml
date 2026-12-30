@@ -1,0 +1,16 @@
+# Can evolution discover how to find food by sight?
+#
+# Written before the final runs (seeds 0-4; tuning used seeds from 100 up):
+#   Metric: food eaten per agent in 20 unseen worlds, over the whole population.
+#   Success, required in every run:
+#     - more than generation 0;
+#     - at least 1.5 times the blind "straight" behaviour;
+#     - at least halved when the food sensors are silenced.
+[world]
+agents = 32
+food = 40
+steps = 1000
+
+[evolution]
+population = 128
+generations = 200

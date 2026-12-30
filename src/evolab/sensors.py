@@ -32,10 +32,11 @@ def sector_proximity(
 
     Give targets that must be ignored an infinite ``distance``.
     """
-    angle = np.arctan2(delta[..., 1], delta[..., 0]) - heading[..., None]
+    out = np.zeros((*heading.shape, SECTORS))
+    # Most targets are out of range, so only the visible ones are worth the trigonometry.
+    world, agent, target = visible = np.nonzero(distance < vision)
+    seen = delta[world, agent, target]
+    angle = np.arctan2(seen[:, 1], seen[:, 0]) - heading[world, agent]
     sector = np.floor(angle / SECTOR_WIDTH + 0.5).astype(np.int64) % SECTORS
-    proximity = np.maximum(0.0, 1.0 - distance / vision)
-    out = np.empty((*heading.shape, SECTORS))
-    for k in range(SECTORS):
-        out[..., k] = np.where(sector == k, proximity, 0.0).max(axis=-1)
+    np.maximum.at(out, (world, agent, sector), 1.0 - distance[visible] / vision)
     return out

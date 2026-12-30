@@ -3,3 +3,7 @@
 agents = 8
 food = 10
 steps = 100
+
+[evolution]
+population = 16
+generations = 3

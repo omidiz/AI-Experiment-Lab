@@ -24,9 +24,9 @@ async function main() {
 import json, sys
 sys.path.insert(0, "/lib/engine")
 from evolab.bench import bench
-json.dumps(bench())
+json.dumps([bench(policy="network"), bench(policy="greedy")])
 `);
-  send({ type: "result", result: JSON.parse(json) });
+  send({ type: "result", results: JSON.parse(json) });
 }
 
 main().catch((error: unknown) => send({ type: "error", message: String(error) }));

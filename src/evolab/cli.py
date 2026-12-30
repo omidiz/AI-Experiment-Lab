@@ -4,16 +4,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+from collections.abc import Callable, Iterable
+from pathlib import Path
 
 import numpy as np
 
+from evolab import runner
 from evolab.bench import bench
-from evolab.config import load_config
+from evolab.config import ExperimentConfig, load_config
 from evolab.policies import BASELINES, rollout
 
 
 def _baselines(args: argparse.Namespace) -> None:
-    config = load_config(args.config)
+    config = load_config(args.config).world
     seeds = range(args.seed, args.seed + args.worlds)
     print(f"{args.worlds} worlds, {config.agents} agents, {config.steps} steps")
     print(f"{'policy':<10}{'food eaten':>12}{'± sd':>8}{'net energy':>12}{'survival':>10}")
@@ -26,8 +30,78 @@ def _baselines(args: argparse.Namespace) -> None:
         print(f"{name:<10}{per_world.mean():>12.2f}{spread:>8.2f}{net:>12.2f}{alive:>10.0%}")
 
 
+def _parallel(jobs: int, function: Callable, tasks: Iterable[tuple]) -> list:
+    """``[function(*task) for task in tasks]`` spread over processes."""
+    tasks = list(tasks)
+    if jobs == 1:
+        return [function(*task) for task in tasks]
+    # Imported here because browsers cannot start processes.
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+
+    for library in ("OMP", "OPENBLAS", "MKL"):  # one thread per process, or they fight for cores
+        os.environ.setdefault(f"{library}_NUM_THREADS", "1")
+    with ProcessPoolExecutor(jobs, mp_context=get_context("spawn")) as pool:
+        return [f.result() for f in [pool.submit(function, *task) for task in tasks]]
+
+
+def _train_one(config: ExperimentConfig, seed: int, run: Path) -> None:
+    def report(row: dict) -> None:
+        if row["generation"] % runner.SAVE_EVERY == 0:
+            print(
+                f"seed {seed}  generation {row['generation']:>4}  "
+                f"food {row['eaten_mean']:6.2f}  survival {row['survival']:4.0%}",
+                flush=True,
+            )
+
+    runner.train(config, seed, run, report)
+
+
+def _train(args: argparse.Namespace) -> None:
+    config = load_config(args.config)
+    out = args.out or Path("runs") / Path(args.config).stem
+    _parallel(args.jobs, _train_one, [(config, s, out / f"seed-{s}") for s in args.seeds])
+    print(f"saved in {out}")
+
+
+def _evaluate(args: argparse.Namespace) -> None:
+    runs = sorted(args.directory.glob("seed-*"), key=lambda p: int(p.name.split("-")[1]))
+    if not runs:
+        raise SystemExit(f"no runs in {args.directory}")
+    config = runner.read_config(runs[0])
+    tasks = [(runner.evaluate_run, run) for run in runs]
+    tasks += [(runner.evaluate_baseline, config, name) for name in BASELINES]
+    results = _parallel(args.jobs, _call, tasks)
+    rows, baselines = results[: len(runs)], dict(zip(BASELINES, results[len(runs) :], strict=True))
+
+    print(f"food eaten per agent, mean over {len(runner.TEST_SEEDS)} unseen worlds")
+    print(
+        f"{'run':<10}{'first gen':>11}{'last gen':>11}{'blind to food':>15}{'blind to others':>17}"
+    )
+    for row in rows:
+        print(
+            f"{row['run']:<10}{row['first_generation']:>11.2f}{row['last_generation']:>11.2f}"
+            f"{row['last_generation_blind_to_food']:>15.2f}"
+            f"{row['last_generation_blind_to_others']:>17.2f}"
+        )
+    print("  ".join(f"{name} {value:.2f}" for name, value in baselines.items()))
+    if args.save:
+        text = json.dumps({"baselines": baselines, "runs": rows}, indent=2)
+        args.save.write_text(text + "\n", encoding="utf-8")
+
+
+def _call(function: Callable, *args: object) -> object:
+    return function(*args)
+
+
+def _seeds(text: str) -> list[int]:
+    """``"3"`` or an inclusive range such as ``"0-4"``."""
+    first, _, last = text.partition("-")
+    return list(range(int(first), int(last or first) + 1))
+
+
 def _bench(args: argparse.Namespace) -> None:
-    result = bench(steps=args.steps, agents=args.agents, worlds=args.worlds)
+    result = bench(args.steps, args.agents, args.worlds, args.policy)
     if args.json:
         print(json.dumps(result))
         return
@@ -45,10 +119,24 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--worlds", type=int, default=20)
     p.set_defaults(run=_baselines)
 
+    p = commands.add_parser("train", help="evolve neural networks; continues interrupted runs")
+    p.add_argument("config")
+    p.add_argument("--seeds", type=_seeds, default=[0], help='one seed or a range like "0-4"')
+    p.add_argument("--jobs", type=int, default=1, help="runs to train at the same time")
+    p.add_argument("--out", type=Path, help="default: runs/<name of the config file>")
+    p.set_defaults(run=_train)
+
+    p = commands.add_parser("evaluate", help="test trained populations in unseen worlds")
+    p.add_argument("directory", type=Path)
+    p.add_argument("--jobs", type=int, default=1)
+    p.add_argument("--save", type=Path, help="also write the numbers to this JSON file")
+    p.set_defaults(run=_evaluate)
+
     p = commands.add_parser("bench", help="measure simulation speed")
     p.add_argument("--steps", type=int, default=300)
     p.add_argument("--agents", type=int, default=32)
     p.add_argument("--worlds", type=int, default=1)
+    p.add_argument("--policy", choices=["greedy", "network"], default="network")
     p.add_argument("--json", action="store_true", help="also print the final state")
     p.set_defaults(run=_bench)
 

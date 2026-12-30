@@ -1,4 +1,5 @@
 export interface BenchResult {
+  policy: "network" | "greedy";
   numpy: string;
   steps: number;
   agents: number;
@@ -10,5 +11,5 @@ export interface BenchResult {
 }
 
 export type WorkerMessage =
-  | { type: "result"; result: BenchResult }
+  | { type: "result"; results: BenchResult[] }
   | { type: "error"; message: string };
