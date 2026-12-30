@@ -90,6 +90,16 @@ def _evaluate(args: argparse.Namespace) -> None:
         args.save.write_text(text + "\n", encoding="utf-8")
 
 
+def _export(args: argparse.Namespace) -> None:
+    index = runner.export(args.directory, args.results, args.generations, args.out)
+    for replay in index["replays"]:
+        size = sum((args.out / replay[part]).stat().st_size for part in ("motion", "mind"))
+        print(
+            f"generation {replay['generation']:>4}  food {replay['eaten']:>5}  "
+            f"alive {replay['alive']:>3}  {size / 1e3:>5.0f} kB"
+        )
+
+
 def _call(function: Callable, *args: object) -> object:
     return function(*args)
 
@@ -131,6 +141,17 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--save", type=Path, help="also write the numbers to this JSON file")
     p.set_defaults(run=_evaluate)
+
+    p = commands.add_parser("export", help="write the data of the browser viewer")
+    p.add_argument("directory", type=Path)
+    p.add_argument("--results", type=Path, required=True, help="JSON file from evaluate --save")
+    p.add_argument(
+        "--generations",
+        type=lambda text: [int(g) for g in text.split(",")],
+        default=[0, 1, 2, 5, 10, 50, 200],
+    )
+    p.add_argument("--out", type=Path, default=Path("web/public/data"))
+    p.set_defaults(run=_export)
 
     p = commands.add_parser("bench", help="measure simulation speed")
     p.add_argument("--steps", type=int, default=300)

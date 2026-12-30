@@ -1,9 +1,12 @@
 # AI Experiment Lab
 
-A small 2D world whose inhabitants sense, move, eat and evolve. The aim is to answer questions such as *does cooperation appear on its own?* with controlled, repeatable
-experiments, and to let anyone watch the result in a browser.
+A small 2D world whose inhabitants sense, move, eat and evolve. The aim is to answer questions such as
+*does cooperation appear on its own?* with controlled, repeatable experiments, and to let anyone watch
+the result in a browser.
 
-**Status:** small neural networks evolve to find food by sight. There is no viewer yet.
+![Random networks beside their descendants 200 generations later, the learning curves, and the senses and network of one creature](docs/viewer.png)
+
+**Status:** small neural networks evolve to find food by sight, and a browser page shows it.
 
 ## Try it
 
@@ -59,6 +62,25 @@ uv run evolab evaluate runs/foraging --jobs 4
 
 An interrupted `train` continues where it stopped and ends with the same result.
 
+## Watch it
+
+Needs [Node.js](https://nodejs.org) 22 or newer. The recordings are part of the repository, so no
+training is needed.
+
+```bash
+cd web && npm install && npm run dev
+```
+
+Two worlds with the same start play side by side: random networks on the left, a generation of your
+choice on the right. Select a creature to see what it senses and how its network decides. What is
+shown is the first test world, not the best one.
+
+To rebuild the recordings from your own runs:
+
+```bash
+uv run evolab export runs/foraging --results experiments/results/foraging.json
+```
+
 ## The world
 
 - A square with joined edges. Food regrows at a random place as soon as it is eaten.
@@ -74,18 +96,15 @@ The same seed always gives the same history. All settings are in
 ## One engine, two places
 
 The engine is plain Python and NumPy. The browser runs the same source through
-[Pyodide](https://pyodide.org), and an automated test checks that both give the same result.
-
-```bash
-cd web && npm install && npm run dev
-```
+[Pyodide](https://pyodide.org) on the page `check.html`, and an automated test checks that both give
+the same result. The main page plays recordings instead, so it starts at once.
 
 ## Roadmap
 
 - [x] Project setup and engine check in the browser
 - [x] World, senses and baselines
 - [x] Neural networks and evolution
-- [ ] Browser viewer: replays, charts, a look inside an agent's network
+- [x] Browser viewer: replays, charts, a look inside an agent's network
 - [ ] Social behaviour and the first experiment: when does cooperation appear?
 - [ ] Experiments on competition, group behaviour, path finding and changing resources
 - [ ] Reinforcement learning compared with evolution

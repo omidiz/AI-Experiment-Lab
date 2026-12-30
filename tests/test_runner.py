@@ -17,6 +17,7 @@ def tiny(generations: int, **evolution) -> ExperimentConfig:
 
 def test_an_interrupted_run_ends_like_an_uninterrupted_one(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "SAVE_EVERY", 2)
+    monkeypatch.setattr(runner, "ALSO_SAVE", ())
     runner.train(tiny(7), 0, tmp_path / "whole")
 
     class Interrupted(Exception):
@@ -42,7 +43,7 @@ def test_an_interrupted_run_ends_like_an_uninterrupted_one(tmp_path, monkeypatch
 def test_a_run_can_be_extended_but_not_changed(tmp_path):
     runner.train(tiny(2), 0, tmp_path)
     runner.train(tiny(3), 0, tmp_path)
-    assert runner.saved_generations(tmp_path) == [0, 2, 3]
+    assert runner.saved_generations(tmp_path) == [0, 1, 2, 3]
     with pytest.raises(ValueError, match="other settings"):
         runner.train(tiny(3, mutation_sigma=0.5), 0, tmp_path)
     with pytest.raises(ValueError, match="other settings"):

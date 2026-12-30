@@ -20,8 +20,10 @@ from evolab.brains import network_policy
 from evolab.config import EvolutionConfig, ExperimentConfig, WorldConfig
 from evolab.evolution import REPRODUCTION, initial_population, live, reproduce, stream
 from evolab.policies import BASELINES, rollout
+from evolab.replay import input_layout, pack, record
 
 SAVE_EVERY = 10
+ALSO_SAVE = (1, 2, 5)  # most of the progress happens early, so keep more of it
 # Training worlds are seeded with lists starting with a small purpose number, so these are unseen.
 TEST_SEEDS = range(1_000_000, 1_000_020)
 
@@ -108,7 +110,7 @@ def train(
         rng = stream(REPRODUCTION, seed, generation)
         population = reproduce(population, fitness, config.evolution, rng)
         done = generation + 1
-        if done % SAVE_EVERY == 0 or done == config.evolution.generations:
+        if done % SAVE_EVERY == 0 or done in ALSO_SAVE or done == config.evolution.generations:
             # History first: a saved population then always has its complete history.
             _write_history(run / "history.csv", history)
             _write(
@@ -117,15 +119,18 @@ def train(
             )
 
 
+def test_groups(config: ExperimentConfig) -> np.ndarray:
+    """Which genomes live in each test world. The same for every population."""
+    rng = np.random.default_rng(0)
+    size = config.evolution.population
+    return np.stack([rng.choice(size, config.world.agents, replace=False) for _ in TEST_SEEDS])
+
+
 def evaluate_population(
     config: ExperimentConfig, population: np.ndarray, blind_to: slice | None = None
 ) -> float:
     """Mean food eaten per agent in the test worlds, by random members of the whole population."""
-    rng = np.random.default_rng(0)
-    groups = np.stack(
-        [rng.choice(len(population), config.world.agents, replace=False) for _ in TEST_SEEDS]
-    )
-    policy = network_policy(population[groups], config.evolution.hidden, blind_to)
+    policy = network_policy(population[test_groups(config)], config.evolution.hidden, blind_to)
     return float(rollout(config.world, TEST_SEEDS, policy).eaten.mean())
 
 
@@ -146,3 +151,53 @@ def evaluate_run(run: Path) -> dict:
         "last_generation_blind_to_food": evaluate_population(config, final, sensors.FOOD),
         "last_generation_blind_to_others": evaluate_population(config, final, sensors.OTHERS),
     }
+
+
+def export(directory: Path, results: Path, generations: list[int], out: Path) -> dict:
+    """Write what the browser viewer shows: replays of the first run and every learning curve.
+
+    Every replay is the first test world, so what is shown was not picked for its looks.
+    """
+    runs = sorted(directory.glob("seed-*"), key=lambda p: int(p.name.split("-")[1]))
+    config = read_config(runs[0])
+    out.mkdir(parents=True, exist_ok=True)
+    replays = []
+    for generation in generations:
+        genomes = load_population(runs[0], generation)[test_groups(config)[0]]
+        recording = record(config.world, TEST_SEEDS[0], genomes, config.evolution.hidden)
+        files = {}
+        for part in ("motion", "mind"):
+            files[part] = f"{part}-{generation:04d}.bin"
+            (out / files[part]).write_bytes(pack(getattr(recording, part)))
+        world = recording.world
+        replays.append(
+            {
+                "generation": generation,
+                **files,
+                "eaten": int(world.eaten.sum()),
+                "alive": int(world.alive.sum()),
+            }
+        )
+    tested = json.loads(results.read_text(encoding="utf-8"))
+    index = {
+        "world": asdict(config.world),
+        "hidden": config.evolution.hidden,
+        "inputs": input_layout(),
+        "world_seed": TEST_SEEDS[0],
+        "replayed_run": runs[0].name,
+        "replays": replays,
+        "history": {
+            run.name: [round(row["eaten_mean"], 2) for row in read_history(run)] for run in runs
+        },
+        "baselines": tested["baselines"],
+        "tested": {  # food per agent over all test worlds and runs
+            "worlds": len(TEST_SEEDS),
+            "runs": len(tested["runs"]),
+            **{
+                key: float(np.mean([row[key] for row in tested["runs"]]))
+                for key in ("first_generation", "last_generation")
+            },
+        },
+    }
+    (out / "index.json").write_text(json.dumps(index) + "\n", encoding="utf-8")
+    return index

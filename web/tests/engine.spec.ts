@@ -11,7 +11,7 @@ function expectClose(actual: number[], expected: number[]) {
 }
 
 test("the engine in the browser matches native Python and is fast enough", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/check.html");
   const status = page.locator("#status");
   await expect(status).not.toHaveAttribute("data-state", "running", { timeout: 90_000 });
   await expect(status).toHaveAttribute("data-state", "done");

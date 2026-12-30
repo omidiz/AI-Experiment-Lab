@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "tests",
+  fullyParallel: true,
   timeout: 120_000, // the first visit downloads Python itself
   use: { baseURL: "http://localhost:4173" },
   webServer: {

@@ -1,0 +1,196 @@
+/* A stained specimen on glass: violet (haematoxylin) for cells, pink (eosin) for food.
+   The dark scheme is the same specimen under dark-field light. */
+:root {
+  color-scheme: light dark;
+  --bench: #dfe6ee;
+  --field: #f9fbfd;
+  --frost: #c9d3e0;
+  --ink: #1f1a3d;
+  --muted: #565274;
+  --line: #d3dae4;
+  --creature: #5546b4;
+  --nucleus: #1f1a3d;
+  --food: #d23c77;
+  --push: #008577;
+  --pull: #b8590f;
+  --condensed: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bench: #262145;
+    --field: #171430;
+    --frost: #3a3463;
+    --ink: #ece9fb;
+    --muted: #b1abd3;
+    --line: #38325e;
+    --creature: #8b7fe8;
+    --nucleus: #ece9fb;
+    --food: #e0588d;
+    --push: #1fa398;
+    --pull: #d07a2c;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bench);
+  color: var(--ink);
+  font: 400 1rem/1.5 Barlow, system-ui, sans-serif;
+}
+main { max-width: 76rem; margin: 0 auto; padding: 1.75rem clamp(1rem, 3vw, 2.5rem) 3rem; }
+h1, h2 { font-family: var(--condensed); font-weight: 600; line-height: 1.1; margin: 0; }
+h1 { font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem); letter-spacing: -0.015em; text-wrap: balance; }
+p { margin: 0; }
+a { color: inherit; text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--food); outline-offset: 2px; }
+
+header { display: grid; gap: 0.5rem 2.5rem; margin-bottom: 1.5rem; }
+header p { max-width: 68ch; }
+#problem { margin-bottom: 1rem; font-weight: 500; }
+
+/* Each world is a glass slide with a frosted end that carries its label. */
+#slides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; justify-content: center; }
+.slide { background: var(--field); border-radius: 5px; overflow: hidden; min-width: 0; }
+.label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1.25rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--frost);
+  font-variant-numeric: tabular-nums;
+}
+.label h2 { font-size: 1.5rem; margin-right: auto; }
+.label strong { font: 600 1.5rem/1 var(--condensed); }
+.slide canvas { display: block; width: 100%; aspect-ratio: 1; cursor: crosshair; }
+.slide canvas:focus-visible { outline-offset: -3px; }
+
+#transport { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; margin-top: 1rem; }
+#time { flex: 1 1 12rem; min-width: 0; accent-color: var(--creature); }
+#clock { min-width: 5.5rem; font-variant-numeric: tabular-nums; }
+button, select {
+  min-height: 2.75rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 1rem Barlow, sans-serif;
+  padding: 0 1rem;
+  cursor: pointer;
+}
+select { padding: 0 0.5rem; margin-left: 0.4rem; background: var(--bench); }
+#play { min-width: 6rem; background: var(--ink); color: var(--field); }
+button:disabled { opacity: 0.5; cursor: default; }
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.swatch { display: inline-block; vertical-align: -0.05em; margin-right: 0.5rem; }
+.swatch.creature { width: 1.05rem; height: 0.8rem; border-radius: 50%; background: var(--creature); }
+.swatch.food { width: 0.6rem; height: 0.6rem; background: var(--food); transform: rotate(45deg); }
+.swatch.dead { width: 1.05rem; height: 0.8rem; border-radius: 50%; border: 1.5px solid var(--muted); }
+
+#detail { display: grid; gap: 2.5rem 3rem; margin-top: 2.75rem; }
+#detail > section { min-width: 0; }
+#detail h2 { font-size: 1.5rem; margin-bottom: 0.4rem; }
+
+#chart { position: relative; min-height: 336px; margin-top: 0.75rem; }
+#chart svg { display: block; }
+.grid { stroke: var(--frost); }
+.baseline { stroke: var(--muted); stroke-width: 1.5; }
+.tick, .note { fill: var(--muted); font-size: 13px; }
+.note { paint-order: stroke; stroke: var(--bench); stroke-width: 4px; }
+.run { fill: none; stroke: var(--creature); stroke-opacity: 0.35; stroke-width: 1; }
+.run.shown { stroke-opacity: 1; stroke-width: 2; }
+.chosen { stroke: var(--ink); stroke-width: 1.5; }
+.cross { stroke: var(--muted); }
+.dot { fill: var(--creature); stroke: var(--bench); stroke-width: 2; }
+#chart fieldset { position: relative; height: 3rem; margin: 0; padding: 0; border: 0; }
+#chart legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#chart label {
+  position: absolute;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  min-width: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+#chart input { width: 1.1rem; height: 1.1rem; margin: 0.2rem 0 0; accent-color: var(--creature); cursor: pointer; }
+.axis-name { color: var(--muted); font-size: 0.875rem; text-align: center; }
+.tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 0.35rem 0.6rem;
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--field);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+summary { cursor: pointer; padding: 0.4rem 0; width: fit-content; }
+#table { overflow-x: auto; }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; margin-bottom: 0.75rem; }
+th, td { padding: 0.25rem 0.9rem 0.25rem 0; text-align: right; font-weight: 400; }
+tr:first-child th { font-weight: 500; border-bottom: 1px solid var(--muted); }
+
+#inspector-empty { display: grid; gap: 1rem; justify-items: start; }
+#inspector-state { font-variant-numeric: tabular-nums; }
+.figures { display: grid; grid-template-columns: 2fr 3fr; gap: 1.25rem; margin-top: 0.75rem; }
+figure { margin: 0; min-width: 0; }
+figcaption { color: var(--muted); font-size: 0.9375rem; line-height: 1.4; margin-top: 0.5rem; }
+#senses { display: block; width: 100%; max-width: 15rem; }
+#network { display: block; width: 100%; height: 17rem; }
+.ring { fill: none; stroke: var(--frost); }
+.self { fill: var(--ink); }
+.arc { fill: none; stroke-width: 7; }
+.arc.food { stroke: var(--food); }
+.arc.creature { stroke: var(--creature); stroke-width: 11; stroke-opacity: 0.75; }
+.word { color: var(--ink); text-decoration: underline 2px; text-underline-offset: 0.2em; }
+.word.food { text-decoration-color: var(--food); }
+.word.creature { text-decoration-color: var(--creature); }
+.word.push { text-decoration-color: var(--push); }
+.word.pull { text-decoration-color: var(--pull); }
+#decision { display: flex; gap: 2rem; margin: 1rem 0 0; font-variant-numeric: tabular-nums; }
+#decision div { display: flex; gap: 0.6rem; align-items: baseline; }
+#decision dd { margin: 0; min-width: 6rem; font: 600 1.375rem/1 var(--condensed); }
+
+footer { margin-top: 3rem; color: var(--muted); display: grid; gap: 0.5rem; }
+footer p { max-width: 72ch; }
+footer a { margin-right: 1.5rem; }
+
+@media (min-width: 44rem) {
+  header { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: end; }
+  /* Keep both slides and the controls within the first screen. */
+  #slides { grid-template-columns: repeat(2, minmax(0, max(18rem, calc(100svh - 21rem)))); }
+}
+@media (min-width: 64rem) {
+  #detail { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 44rem) {
+  /* The slides are taller than the screen here, so the controls stay within reach. */
+  #transport { position: sticky; bottom: 0; z-index: 1; padding: 0.6rem 0; background: var(--bench); }
+}
+@media (max-width: 30rem) {
+  .label { flex-wrap: nowrap; gap: 0.75rem; padding: 0.6rem 0.7rem; }
+  .label h2, .label strong { font-size: 1.25rem; }
+  .label p { font-size: 0.875rem; white-space: nowrap; }
+  /* One row; the slider still announces the step and the select its meaning. */
+  #transport { flex-wrap: nowrap; gap: 0.6rem; }
+  #play { min-width: 5rem; }
+  #clock { display: none; }
+  #transport label span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  select { margin-left: 0; }
+  .figures { grid-template-columns: 1fr; }
+}
