@@ -5,6 +5,7 @@ import { get, play, report } from "./player";
 import type { CooperationIndex, FamilyReplay } from "./replay";
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
+const finePercent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const oneDecimal = (value: number) => value.toFixed(1);
 const familyName = (size: number) => (size === 1 ? "Strangers" : `Families of ${size}`);
 
@@ -90,7 +91,7 @@ function heavyChart(index: CooperationIndex) {
   const host = find<HTMLElement>("#heavy-chart");
   const highest = Math.max(...names.flatMap(([, , column]) => column.condition.values));
   const step = highest > 40 ? 20 : highest > 20 ? 10 : highest > 8 ? 5 : 2;
-  const top = Math.ceil((highest * 1.05) / step) * step;
+  const top = Math.ceil(highest / step) * step;
   responsive(host, (width) => {
     host.replaceChildren();
     const x = dotPlot(
@@ -136,7 +137,7 @@ async function start() {
         ["Gifts without effect", giving.conditions.inert],
         ...replays.map((r) => [familyName(r.family), giving.conditions[r.condition]] as [string, typeof giving.conditions.inert]),
       ],
-      percent,
+      finePercent,
     ),
   );
   heavyChart(index);

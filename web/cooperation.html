@@ -70,11 +70,17 @@
 
       <div id="detail">
         <section id="giving" aria-labelledby="giving-title">
-          <h2 id="giving-title">GIVING TITLE</h2>
+          <h2 id="giving-title">Strangers stop giving, close family keeps giving</h2>
           <p>
             Share of the chances to give that were used, after <span id="generations">150</span>
             generations. Each dot is one of <span id="runs">20</span> independent runs. Choose a family
             size to put on the second slide.
+          </p>
+          <p>
+            Biology has a rule for this, named after W. D. Hamilton: giving spreads when relatedness
+            times the benefit is larger than the cost. A gift here is worth three times its cost, so
+            the line should lie at one third, and the runs change sides there. Not all of them: in 2 of
+            the 20 runs with families of 4, giving died out anyway.
           </p>
           <div id="giving-chart" class="chart"></div>
           <details>
@@ -118,8 +124,16 @@
         </section>
 
         <section id="heavy" aria-labelledby="heavy-title">
-          <h2 id="heavy-title">HEAVY TITLE</h2>
-          <p>HEAVY TEXT</p>
+          <h2 id="heavy-title">Eating together pays strangers too, but far less</h2>
+          <p>
+            In a second experiment nobody can give. Instead there is heavy food, eaten only when at
+            least two creatures are close to it, who share it. Both gain at once, so this should not
+            take family, and strangers do eat more of it than when it is worth nothing.
+          </p>
+          <p>
+            Clones eat six times as much as strangers. We had made no prediction about that gap and do
+            not know its cause yet.
+          </p>
           <div id="heavy-chart" class="chart"></div>
           <details>
             <summary>Show the numbers</summary>
@@ -129,7 +143,20 @@
 
         <section id="method" aria-labelledby="method-title">
           <h2 id="method-title">How this was tested</h2>
-          <p>METHOD</p>
+          <p>
+            The predictions, the measure and the test were written down before the final runs. All six
+            held, with intervals that are 95% certain for each experiment as a whole.
+          </p>
+          <p>
+            Every condition gets 64 networks with 8 lives each per generation, in worlds of 8. Only who
+            lives with whom differs. Behaviour is measured in 64 worlds never used in training. Gifts
+            without effect show how much giving appears by chance alone.
+          </p>
+          <p>
+            That a gift is worth more to the receiver than to the giver is an assumption of the model,
+            and family is assigned, not chosen. The result says what follows from that, not that real
+            animals work this way.
+          </p>
         </section>
       </div>
 
