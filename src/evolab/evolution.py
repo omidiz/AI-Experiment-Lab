@@ -20,15 +20,26 @@ def stream(purpose: int, seed: int, generation: int) -> np.random.Generator:
     return np.random.default_rng([purpose, seed, generation])
 
 
-def initial_population(config: EvolutionConfig, seed: int) -> np.ndarray:
-    size = (config.population, genome_size(config.hidden))
-    return stream(INIT, seed, 0).normal(0.0, config.init_sigma, size)
+def initial_population(config: ExperimentConfig, seed: int) -> np.ndarray:
+    e = config.evolution
+    size = (e.population, genome_size(config.world, e.hidden))
+    return stream(INIT, seed, 0).normal(0.0, e.init_sigma, size)
 
 
 def assign_groups(config: ExperimentConfig, rng: np.random.Generator) -> np.ndarray:
-    """Which genome lives where: genome numbers shaped ``(worlds, agents)``, each used once."""
-    order = rng.permutation(config.evolution.population)
-    return order.reshape(config.worlds, config.world.agents)
+    """Which genome lives where: genome numbers shaped ``(worlds, agents)``.
+
+    Every genome appears ``lives`` times whatever the family size, which only decides how many of
+    its copies share a world. Conditions with different families therefore test equally many genomes
+    equally often.
+    """
+    e = config.evolution
+    families = config.world.agents // e.family  # per world
+    rounds = [
+        rng.permutation(e.population).reshape(-1, families).repeat(e.family, axis=1)
+        for _ in range(e.lives // e.family)
+    ]
+    return np.concatenate(rounds)
 
 
 def net_energy(world: World) -> np.ndarray:
@@ -39,14 +50,14 @@ def net_energy(world: World) -> np.ndarray:
 def live(
     config: ExperimentConfig, population: np.ndarray, seed: int, generation: int
 ) -> tuple[np.ndarray, World]:
-    """Give every genome one life in fresh worlds. Returns fitness per genome and the worlds."""
+    """Live all lives of one generation in fresh worlds. Returns fitness per genome, the worlds."""
     groups = assign_groups(config, stream(GROUPING, seed, generation))
     world_seeds = [[WORLDS, seed, generation, w] for w in range(config.worlds)]
-    policy = network_policy(population[groups], config.evolution.hidden)
+    policy = network_policy(population[groups], config.world, config.evolution.hidden)
     world = rollout(config.world, world_seeds, policy)
-    fitness = np.empty(len(population))
-    fitness[groups] = net_energy(world)
-    return fitness, world
+    fitness = np.zeros(len(population))
+    np.add.at(fitness, groups, net_energy(world))
+    return fitness / config.evolution.lives, world
 
 
 def reproduce(

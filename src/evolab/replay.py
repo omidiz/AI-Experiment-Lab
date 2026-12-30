@@ -36,11 +36,14 @@ class Recording:
 def record(config: WorldConfig, seed: Seed, genomes: np.ndarray, hidden: int) -> Recording:
     """Live one life with ``genomes`` ``(N, genome_size)`` and keep every step."""
     world = World(config, [seed])
-    policy = network_policy(genomes[None], hidden)
+    policy = network_policy(genomes[None], config, hidden)
     first_food = world.food[0].copy()
     position, heading, energy, senses = [], [], [], []
     meals: list[tuple[int, int]] = []  # step, agent
     regrown: list[tuple[int, int, float, float]] = []  # step, food item, x, y
+    first_heavy = world.heavy[0].copy() if config.heavy else None
+    heavy_regrown: list[tuple[int, int, float, float]] = []
+    gifts: list[tuple[int, int, int]] = []  # step, giver, receiver
 
     def keep() -> np.ndarray:
         obs = world.observe()
@@ -53,16 +56,27 @@ def record(config: WorldConfig, seed: Seed, genomes: np.ndarray, hidden: int) ->
     for step in range(1, config.steps + 1):
         obs = keep()
         eaten, food = world.eaten[0].copy(), world.food[0].copy()
+        heavy = world.heavy[0].copy() if config.heavy else None
         world.step(policy(obs))
         meals += [(step, agent) for agent in np.flatnonzero(world.eaten[0] != eaten)]
         for item in np.flatnonzero((world.food[0] != food).any(axis=1)):
             regrown.append((step, item, *world.food[0, item]))
+        if config.heavy:
+            for item in np.flatnonzero((world.heavy[0] != heavy).any(axis=1)):
+                heavy_regrown.append((step, item, *world.heavy[0, item]))
+        if config.giving:
+            givers = np.flatnonzero(world.receiver[0] >= 0)
+            gifts += [(step, giver, world.receiver[0, giver]) for giver in givers]
     keep()
 
     def wrapped(values: np.ndarray, full_range: float) -> np.ndarray:
         return (np.round(values / full_range * FULL).astype(np.int64) % FULL).astype("<u2")
 
-    events = np.array(regrown).reshape(-1, 4)
+    def regrowth(events: list) -> np.ndarray:  # step, item, x, y
+        table = np.array(events).reshape(-1, 4)
+        numbers = table[:, :2].astype("<u2")
+        return np.concatenate([numbers, wrapped(table[:, 2:], config.size)], axis=1).T
+
     motion = {
         "position": wrapped(np.array(position), config.size).transpose(1, 2, 0),  # (N, 2, frames)
         "heading": wrapped(np.array(heading), 2 * np.pi).T,  # (N, frames)
@@ -70,19 +84,22 @@ def record(config: WorldConfig, seed: Seed, genomes: np.ndarray, hidden: int) ->
         "energy": np.ceil(np.array(energy) * 100).clip(0, FULL - 1).astype("<u2").T,
         "first_food": wrapped(first_food, config.size),  # (F, 2)
         "meals": np.array(meals).reshape(-1, 2).T.astype("<u2"),  # step, agent
-        "regrown": np.concatenate(  # step, item, x, y
-            [events[:, :2].astype("<u2"), wrapped(events[:, 2:], config.size)], axis=1
-        ).T,
+        "regrown": regrowth(regrown),
     }
+    if config.heavy:
+        motion["first_heavy"] = wrapped(first_heavy, config.size)
+        motion["heavy_regrown"] = regrowth(heavy_regrown)
+    if config.giving:
+        motion["gifts"] = np.array(gifts).reshape(-1, 3).T.astype("<u2")
     mind = {
-        # Every sense lies between 0 and 1. (N, OBS_SIZE, frames)
+        # Every sense lies between 0 and 1. (N, inputs, frames)
         "senses": np.round(np.array(senses) * 255).astype("u1").transpose(1, 2, 0),
         "genomes": genomes.astype("<f4"),
     }
     return Recording(motion, mind, world)
 
 
-def input_layout() -> dict:
+def input_layout(config: WorldConfig) -> dict:
     """Where each sense sits in the network input, so the viewer need not repeat it."""
     return {
         "sectors": sensors.SECTORS,
@@ -90,7 +107,9 @@ def input_layout() -> dict:
         "others": sensors.OTHERS.start,
         "energy": sensors.ENERGY,
         "speed": sensors.SPEED,
-        "size": sensors.OBS_SIZE,
+        "heavy": sensors.HEAVY.start if config.heavy else None,
+        "size": config.inputs,
+        "outputs": config.outputs,
     }
 
 

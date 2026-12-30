@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from evolab import runner
+from evolab import runner, study
 from evolab.bench import bench
 from evolab.config import ExperimentConfig, load_config
 from evolab.policies import BASELINES, rollout
@@ -90,6 +90,44 @@ def _evaluate(args: argparse.Namespace) -> None:
         args.save.write_text(text + "\n", encoding="utf-8")
 
 
+def _train_quietly(config: ExperimentConfig, seed: int, run: Path) -> None:
+    before = runner.saved_generations(run)
+    runner.train(config, seed, run, save_every=50)  # a study has many runs, so save less
+    if before[-1:] != [config.evolution.generations]:
+        print(f"trained {run}", flush=True)
+
+
+def _study(args: argparse.Namespace) -> None:
+    """Train every condition with every seed, then test the predictions."""
+    plan = study.load_study(args.study)
+    out = args.out or Path("runs") / args.study.stem
+    cells = [(name, seed) for seed in args.seeds for name in plan.conditions]
+    runs = [out / name / f"seed-{seed}" for name, seed in cells]
+    tasks = [
+        (plan.conditions[name], seed, run) for (name, seed), run in zip(cells, runs, strict=True)
+    ]
+    _parallel(args.jobs, _train_quietly, tasks)
+    rows: dict[str, dict[int, dict]] = {name: {} for name in plan.conditions}
+    measured = _parallel(args.jobs, study.measure, [(run,) for run in runs])
+    for (name, seed), row in zip(cells, measured, strict=True):
+        rows[name][seed] = row
+    result = study.summarise(plan, rows)
+
+    print(f"{plan.metric}, mean of {len(args.seeds)} runs with 95% interval")
+    for name, c in result["conditions"].items():
+        low, high = c["interval_95"]
+        print(f"  {name:<18}{c['means'][plan.metric]:>8.3f}  [{low:.3f}, {high:.3f}]")
+    for p in result["predictions"]:
+        low, high = p["interval_corrected"]
+        verdict = "supported" if p["supported"] else "OPPOSITE" if p["opposite"] else "not shown"
+        print(
+            f"  {p['condition']} {p['direction']} than {p['control']}: {verdict}, "
+            f"{p['difference']:+.3f} [{low:+.3f}, {high:+.3f}]"
+        )
+    if args.save:
+        args.save.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
+
+
 def _export(args: argparse.Namespace) -> None:
     index = runner.export(args.directory, args.results, args.generations, args.out)
     for replay in index["replays"]:
@@ -142,6 +180,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--save", type=Path, help="also write the numbers to this JSON file")
     p.set_defaults(run=_evaluate)
 
+    p = commands.add_parser("study", help="train and compare the conditions of a study")
+    p.add_argument("study", type=Path)
+    p.add_argument("--seeds", type=_seeds, default=list(range(20)))
+    p.add_argument("--jobs", type=int, default=1)
+    p.add_argument("--out", type=Path, help="default: runs/<name of the study file>")
+    p.add_argument("--save", type=Path, help="also write the results to this JSON file")
+    p.set_defaults(run=_study)
+
     p = commands.add_parser("export", help="write the data of the browser viewer")
     p.add_argument("directory", type=Path)
     p.add_argument("--results", type=Path, required=True, help="JSON file from evaluate --save")
@@ -157,7 +203,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--steps", type=int, default=300)
     p.add_argument("--agents", type=int, default=32)
     p.add_argument("--worlds", type=int, default=1)
-    p.add_argument("--policy", choices=["greedy", "network"], default="network")
+    p.add_argument("--policy", choices=["greedy", "network", "social"], default="network")
     p.add_argument("--json", action="store_true", help="also print the final state")
     p.set_defaults(run=_bench)
 

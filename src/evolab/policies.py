@@ -11,7 +11,7 @@ import numpy as np
 
 from evolab import sensors
 from evolab.config import WorldConfig
-from evolab.world import ACTION_SIZE, THRUST, TURN, Seed, World
+from evolab.world import THRUST, TURN, Seed, World
 
 Policy = Callable[[np.ndarray], np.ndarray]
 
@@ -19,10 +19,11 @@ Policy = Callable[[np.ndarray], np.ndarray]
 def random_policy(config: WorldConfig, seeds: Sequence[int]) -> Policy:
     """Uniformly random actions. One generator per world, separate from the world's own."""
     rngs = [np.random.default_rng([seed, 1]) for seed in seeds]
+    low = [0.0] + [-1.0] * (config.outputs - 1)
 
     def act(obs: np.ndarray) -> np.ndarray:
         n = obs.shape[1]
-        return np.stack([r.uniform([0.0, -1.0], [1.0, 1.0], (n, ACTION_SIZE)) for r in rngs])
+        return np.stack([r.uniform(low, 1.0, (n, config.outputs)) for r in rngs])
 
     return act
 
@@ -31,7 +32,7 @@ def straight_policy(config: WorldConfig, seeds: Sequence[int]) -> Policy:
     """Blind, full speed ahead. Covers more ground than random, so it is the harder yardstick."""
 
     def act(obs: np.ndarray) -> np.ndarray:
-        action = np.zeros((*obs.shape[:2], ACTION_SIZE))
+        action = np.zeros((*obs.shape[:2], config.outputs))
         action[..., THRUST] = 1.0
         return action
 
@@ -46,7 +47,7 @@ def greedy_policy(config: WorldConfig, seeds: Sequence[int]) -> Policy:
         sector = food.argmax(axis=-1)
         angle = sector * sensors.SECTOR_WIDTH
         angle = np.where(angle > np.pi, angle - 2 * np.pi, angle)
-        action = np.zeros((*obs.shape[:2], ACTION_SIZE))
+        action = np.zeros((*obs.shape[:2], config.outputs))
         action[..., THRUST] = 1.0
         action[..., TURN] = np.where(food.max(axis=-1) > 0, angle / max(config.max_turn, 1e-9), 0.0)
         return action

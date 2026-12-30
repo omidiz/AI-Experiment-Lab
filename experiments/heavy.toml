@@ -1,0 +1,51 @@
+# Does working together evolve among strangers when both sides gain at once?
+#
+# Heavy food is eaten only when at least two agents are close to it, who share its energy equally.
+# Cooperation of this kind pays each partner directly, so it should not take kinship.
+#
+# Written before the final runs (seeds 0-19; seeds from 100 up were used to check the scale):
+#   Metric: heavy food eaten per world by the final generation in 64 unseen worlds.
+#   Controls: the same worlds with heavy food worth nothing, which counts chance meetings.
+#   Predictions: more than the control among strangers (families of 1) and among clones (8), each
+#     supported if the bootstrap interval of the paired difference lies above 0, at 95% for both
+#     together (Bonferroni). The gap between strangers and clones is reported without a prediction.
+[study]
+metric = "heavy_eaten"
+
+[world]
+size = 50.0
+agents = 8
+food = 10
+steps = 500
+heavy = 5
+heavy_energy = 4.0
+heavy_radius = 3.0
+
+[evolution]
+population = 64
+lives = 8
+generations = 150
+
+[conditions.strangers_worthless]
+world.heavy_energy = 0.0
+evolution.family = 1
+
+[conditions.strangers]
+evolution.family = 1
+
+[conditions.clones_worthless]
+world.heavy_energy = 0.0
+evolution.family = 8
+
+[conditions.clones]
+evolution.family = 8
+
+[[predictions]]
+condition = "strangers"
+control = "strangers_worthless"
+direction = "more"
+
+[[predictions]]
+condition = "clones"
+control = "clones_worthless"
+direction = "more"

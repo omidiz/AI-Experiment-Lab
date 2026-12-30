@@ -16,7 +16,7 @@ FOOD = slice(0, SECTORS)
 OTHERS = slice(SECTORS, 2 * SECTORS)
 ENERGY = 2 * SECTORS
 SPEED = ENERGY + 1
-OBS_SIZE = SPEED + 1
+HEAVY = slice(SPEED + 1, SPEED + 1 + SECTORS)  # only in worlds with heavy food
 
 
 def displacement(origin: np.ndarray, target: np.ndarray, size: float) -> np.ndarray:

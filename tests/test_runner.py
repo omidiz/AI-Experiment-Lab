@@ -16,9 +16,8 @@ def tiny(generations: int, **evolution) -> ExperimentConfig:
 
 
 def test_an_interrupted_run_ends_like_an_uninterrupted_one(tmp_path, monkeypatch):
-    monkeypatch.setattr(runner, "SAVE_EVERY", 2)
     monkeypatch.setattr(runner, "ALSO_SAVE", ())
-    runner.train(tiny(7), 0, tmp_path / "whole")
+    runner.train(tiny(7), 0, tmp_path / "whole", save_every=2)
 
     class Interrupted(Exception):
         pass
@@ -28,9 +27,9 @@ def test_an_interrupted_run_ends_like_an_uninterrupted_one(tmp_path, monkeypatch
             raise Interrupted
 
     with pytest.raises(Interrupted):
-        runner.train(tiny(7), 0, tmp_path / "parts", stop)
+        runner.train(tiny(7), 0, tmp_path / "parts", stop, save_every=2)
     assert runner.saved_generations(tmp_path / "parts") == [0, 2, 4]
-    runner.train(tiny(7), 0, tmp_path / "parts")
+    runner.train(tiny(7), 0, tmp_path / "parts", save_every=2)
 
     whole, parts = (runner.load_population(tmp_path / d, 7) for d in ("whole", "parts"))
     np.testing.assert_array_equal(whole, parts)

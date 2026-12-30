@@ -6,6 +6,8 @@ import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+from evolab import sensors
+
 
 @dataclass(frozen=True)
 class WorldConfig:
@@ -27,15 +29,57 @@ class WorldConfig:
     idle_cost: float = 0.005  # per step, always
     move_cost: float = 0.01  # per step at full speed, grows with speed squared
 
+    # Heavy food is eaten only when two or more agents are close to it, who share its energy.
+    heavy: int = 0  # number of items; 0 also removes the sense for it
+    heavy_energy: float = 4.0
+    heavy_radius: float = 3.0
+
+    # An agent may give energy to the closest other one. The receiver gets ``gift_worth`` times what
+    # the giver loses: an assumption of the model, as when the hungry value food more than the fed.
+    giving: bool = False
+    gift_cost: float = 0.02  # 0 makes gifts inert
+    gift_worth: float = 3.0
+    gift_radius: float = 5.0
+
     def __post_init__(self) -> None:
-        for name in ("size", "agents", "food", "steps", "eat_radius", "vision", "start_energy"):
+        for name in (
+            "size",
+            "agents",
+            "food",
+            "steps",
+            "eat_radius",
+            "vision",
+            "start_energy",
+            "heavy_radius",
+            "gift_radius",
+        ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"world.{name} must be positive")
-        for name in ("food_energy", "max_speed", "max_turn", "idle_cost", "move_cost"):
+        for name in (
+            "food_energy",
+            "max_speed",
+            "max_turn",
+            "idle_cost",
+            "move_cost",
+            "heavy",
+            "heavy_energy",
+            "gift_cost",
+            "gift_worth",
+        ):
             if getattr(self, name) < 0:
                 raise ValueError(f"world.{name} must not be negative")
         if self.vision > self.size / 2:
             raise ValueError("world.vision must not exceed half of world.size")
+
+    @property
+    def inputs(self) -> int:
+        """Number of senses."""
+        return sensors.HEAVY.stop if self.heavy else sensors.SPEED + 1
+
+    @property
+    def outputs(self) -> int:
+        """Number of decisions: speed, turn and, if possible, giving."""
+        return 3 if self.giving else 2
 
 
 @dataclass(frozen=True)
@@ -49,9 +93,19 @@ class EvolutionConfig:
     mutation_sigma: float = 0.1
     tournament: int = 3  # larger means stronger selection
     elites: int = 4  # best genomes copied unchanged
+    lives: int = 1  # lives per genome and generation; its fitness is their mean
+    family: int = 1  # how many copies of a genome share a world
 
     def __post_init__(self) -> None:
-        for name in ("population", "generations", "hidden", "init_sigma", "tournament"):
+        for name in (
+            "population",
+            "generations",
+            "hidden",
+            "init_sigma",
+            "tournament",
+            "lives",
+            "family",
+        ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"evolution.{name} must be positive")
         if self.mutation_sigma < 0:
@@ -66,29 +120,40 @@ class ExperimentConfig:
     evolution: EvolutionConfig = field(default_factory=EvolutionConfig)
 
     def __post_init__(self) -> None:
-        if self.evolution.population % self.world.agents:
-            raise ValueError("evolution.population must be a multiple of world.agents")
+        e, agents = self.evolution, self.world.agents
+        if e.lives % e.family or agents % e.family:
+            raise ValueError("evolution.family must divide evolution.lives and world.agents")
+        if e.population * e.family % agents:
+            raise ValueError("evolution.population times family must fill whole worlds")
 
     @property
     def worlds(self) -> int:
-        """Worlds needed to give every genome one life."""
-        return self.evolution.population // self.world.agents
+        """Worlds needed for all lives of one generation."""
+        return self.evolution.population * self.evolution.lives // self.world.agents
+
+    @property
+    def relatedness(self) -> float:
+        """Chance that another agent of the same world has the same genome."""
+        return (self.evolution.family - 1) / (self.world.agents - 1)
 
 
 TABLES = {"world": WorldConfig, "evolution": EvolutionConfig}
 
 
-def load_config(path: str | Path) -> ExperimentConfig:
-    """Read a TOML file. Unknown tables and keys are errors, so typos surface."""
-    data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+def parse_config(data: dict, source: object) -> ExperimentConfig:
+    """Unknown tables and keys are errors, so typos surface."""
     unknown_tables = set(data) - set(TABLES)
     if unknown_tables:
-        raise ValueError(f"unknown tables in {path}: {sorted(unknown_tables)}")
+        raise ValueError(f"unknown tables in {source}: {sorted(unknown_tables)}")
     parts = {}
     for name, cls in TABLES.items():
         table = data.get(name, {})
         unknown = set(table) - {f.name for f in fields(cls)}
         if unknown:
-            raise ValueError(f"unknown keys in [{name}] of {path}: {sorted(unknown)}")
+            raise ValueError(f"unknown keys in [{name}] of {source}: {sorted(unknown)}")
         parts[name] = cls(**table)
     return ExperimentConfig(**parts)
+
+
+def load_config(path: str | Path) -> ExperimentConfig:
+    return parse_config(tomllib.loads(Path(path).read_text(encoding="utf-8")), path)

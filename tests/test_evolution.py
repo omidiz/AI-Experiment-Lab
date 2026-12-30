@@ -17,7 +17,7 @@ def test_fitness_goes_back_to_the_genome_that_earned_it():
     # through the bias of its thrust output.
     world = WorldConfig(agents=4, food=1, steps=20, food_energy=0.0)
     config = ExperimentConfig(world, EvolutionConfig(population=12, hidden=2, elites=0))
-    population = np.zeros((12, genome_size(2)))
+    population = np.zeros((12, genome_size(world, 2)))
     bias = np.linspace(-2, 2, 12)
     population[:, -2] = bias
     speed = (np.tanh(bias) + 1) / 2
@@ -29,7 +29,7 @@ def test_fitness_goes_back_to_the_genome_that_earned_it():
 
 def test_generations_use_different_worlds_and_groups():
     config = ExperimentConfig(WorldConfig(agents=4, steps=5), EvolutionConfig(population=8))
-    population = initial_population(config.evolution, 0)
+    population = initial_population(config, 0)
     _, a = live(config, population, 0, 0)
     _, b = live(config, population, 0, 1)
     _, again = live(config, population, 0, 0)

@@ -10,7 +10,7 @@ import csv
 import json
 import os
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import numpy as np
@@ -25,7 +25,8 @@ from evolab.replay import input_layout, pack, record
 SAVE_EVERY = 10
 ALSO_SAVE = (1, 2, 5)  # most of the progress happens early, so keep more of it
 # Training worlds are seeded with lists starting with a small purpose number, so these are unseen.
-TEST_SEEDS = range(1_000_000, 1_000_020)
+FIRST_TEST_SEED = 1_000_000
+TEST_SEEDS = range(FIRST_TEST_SEED, FIRST_TEST_SEED + 20)
 
 
 def _write(path: Path, save: Callable) -> None:
@@ -65,15 +66,19 @@ def read_config(run: Path) -> ExperimentConfig:
     return ExperimentConfig(WorldConfig(**data["world"]), EvolutionConfig(**data["evolution"]))
 
 
+def read_seed(run: Path) -> int:
+    return json.loads((run / "config.json").read_text(encoding="utf-8"))["seed"]
+
+
 def _claim(run: Path, config: ExperimentConfig, seed: int) -> None:
     """Record the settings, or check that they match. Only the number of generations may change."""
-    settings = {"seed": seed, **asdict(config)}
     path = run / "config.json"
     if path.exists():
-        old = json.loads(path.read_text(encoding="utf-8"))
-        old["evolution"]["generations"] = config.evolution.generations
-        if old != settings:
+        old = read_config(run)
+        same_length = replace(old.evolution, generations=config.evolution.generations)
+        if replace(old, evolution=same_length) != config or read_seed(run) != seed:
             raise ValueError(f"{run} was started with other settings; use another directory")
+    settings = {"seed": seed, **asdict(config)}
     run.mkdir(parents=True, exist_ok=True)
     _write(path, lambda handle: handle.write(json.dumps(settings, indent=2).encode()))
 
@@ -83,15 +88,14 @@ def train(
     seed: int,
     run: Path,
     report: Callable[[dict], None] = lambda row: None,
+    save_every: int = SAVE_EVERY,
 ) -> None:
     """Evolve for ``config.evolution.generations``, continuing from the last saved population."""
     _claim(run, config, seed)
     saved = saved_generations(run)
     start = saved[-1] if saved else 0
     history = [row for row in read_history(run) if row["generation"] < start]
-    population = (
-        load_population(run, start) if saved else initial_population(config.evolution, seed)
-    )
+    population = load_population(run, start) if saved else initial_population(config, seed)
     if not saved:
         _write(run / "population-0000.npy", lambda handle: np.save(handle, population))
 
@@ -105,12 +109,16 @@ def train(
             "survival": float(world.alive.mean()),
             "diversity": float(population.std(axis=0).mean()),
         }
+        if config.world.giving:
+            row["gift_rate"] = float(world.gifts.sum() / max(1, world.chances.sum()))
+        if config.world.heavy:
+            row["heavy_eaten"] = float(world.heavy_eaten.mean())
         history.append(row)
         report(row)
         rng = stream(REPRODUCTION, seed, generation)
         population = reproduce(population, fitness, config.evolution, rng)
         done = generation + 1
-        if done % SAVE_EVERY == 0 or done in ALSO_SAVE or done == config.evolution.generations:
+        if done % save_every == 0 or done in ALSO_SAVE or done == config.evolution.generations:
             # History first: a saved population then always has its complete history.
             _write_history(run / "history.csv", history)
             _write(
@@ -130,7 +138,9 @@ def evaluate_population(
     config: ExperimentConfig, population: np.ndarray, blind_to: slice | None = None
 ) -> float:
     """Mean food eaten per agent in the test worlds, by random members of the whole population."""
-    policy = network_policy(population[test_groups(config)], config.evolution.hidden, blind_to)
+    policy = network_policy(
+        population[test_groups(config)], config.world, config.evolution.hidden, blind_to
+    )
     return float(rollout(config.world, TEST_SEEDS, policy).eaten.mean())
 
 
@@ -182,7 +192,7 @@ def export(directory: Path, results: Path, generations: list[int], out: Path) ->
     index = {
         "world": asdict(config.world),
         "hidden": config.evolution.hidden,
-        "inputs": input_layout(),
+        "inputs": input_layout(config.world),
         "world_seed": TEST_SEEDS[0],
         "replayed_run": runs[0].name,
         "replays": replays,

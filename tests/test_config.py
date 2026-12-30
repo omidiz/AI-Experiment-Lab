@@ -6,6 +6,7 @@ import pytest
 
 import evolab
 from evolab.config import ExperimentConfig, WorldConfig, load_config
+from evolab.study import load_study
 
 
 def write(tmp_path, text):
@@ -38,7 +39,10 @@ def test_mistakes_are_rejected(tmp_path, text):
 
 @pytest.mark.parametrize("path", sorted(Path("experiments").glob("*.toml")), ids=str)
 def test_shipped_experiments_load(path):
-    load_config(path)
+    if "[study]" in path.read_text(encoding="utf-8"):
+        assert load_study(path).predictions
+    else:
+        load_config(path)
 
 
 def test_engine_imports_only_numpy_and_the_standard_library():

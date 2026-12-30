@@ -17,12 +17,14 @@ from evolab.world import World
 
 def bench(steps: int = 300, agents: int = 32, worlds: int = 1, policy: str = "network") -> dict:
     config = WorldConfig(agents=agents)
+    if policy == "social":  # a network again, in a world with every rule switched on
+        config = WorldConfig(agents=agents, heavy=20, giving=True, gift_radius=10.0)
     seeds = range(worlds)
     world = World(config, seeds)
-    if policy == "network":
+    if policy in ("network", "social"):
         hidden = 16
-        shape = (worlds, agents, genome_size(hidden))
-        act = network_policy(np.random.default_rng(0).normal(0.0, 0.5, shape), hidden)
+        shape = (worlds, agents, genome_size(config, hidden))
+        act = network_policy(np.random.default_rng(0).normal(0.0, 0.5, shape), config, hidden)
     elif policy == "greedy":
         act = greedy_policy(config, seeds)
     else:
@@ -39,6 +41,8 @@ def bench(steps: int = 300, agents: int = 32, worlds: int = 1, policy: str = "ne
         "worlds": worlds,
         "steps_per_second": steps / elapsed,
         "eaten": world.eaten.ravel().tolist(),
+        "gifts": world.gifts.ravel().tolist(),
+        "heavy_eaten": world.heavy_eaten.tolist(),
         "position": world.position.ravel().tolist(),
         "energy": world.energy.ravel().tolist(),
     }

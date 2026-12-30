@@ -1,0 +1,65 @@
+# Does giving evolve, and does it take kinship?
+#
+# Agents can give energy to the closest other one: the giver loses c, the receiver gains 3c.
+# Each world holds 8 agents in families of identical genomes; nobody can tell kin from strangers.
+# A family of size f makes the relatedness to a random companion r = (f - 1) / 7.
+# Hamilton's rule predicts giving where r * 3c > c, that is r > 1/3: with families of 4 and 8.
+#
+# Written before the final runs (seeds 0-19; seeds from 100 up were used to check the scale):
+#   Metric: share of the chances to give (somebody within reach) that were used, by the final
+#     generation in 64 unseen worlds.
+#   Control: "inert", where giving costs and yields nothing and so only drifts.
+#   Each prediction counts as supported if the bootstrap interval of the paired difference to the
+#     control lies on the predicted side, at 95% for all four together (Bonferroni).
+[study]
+metric = "gift_rate"
+
+[world]
+size = 50.0
+agents = 8
+food = 10
+steps = 500
+giving = true
+gift_cost = 0.02
+gift_worth = 3.0
+
+[evolution]
+population = 64
+lives = 8
+generations = 150
+
+[conditions.inert]
+world.gift_cost = 0.0
+evolution.family = 1
+
+[conditions.family_1]
+evolution.family = 1
+
+[conditions.family_2]
+evolution.family = 2
+
+[conditions.family_4]
+evolution.family = 4
+
+[conditions.family_8]
+evolution.family = 8
+
+[[predictions]]
+condition = "family_1"
+control = "inert"
+direction = "less"
+
+[[predictions]]
+condition = "family_2"
+control = "inert"
+direction = "less"
+
+[[predictions]]
+condition = "family_4"
+control = "inert"
+direction = "more"
+
+[[predictions]]
+condition = "family_8"
+control = "inert"
+direction = "more"

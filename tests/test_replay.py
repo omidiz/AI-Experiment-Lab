@@ -10,7 +10,7 @@ from evolab.replay import FULL, pack, record, unpack
 from evolab.world import World
 
 CONFIG = WorldConfig(agents=6, food=30, steps=300, start_energy=1.5)
-GENOMES = np.random.default_rng(3).normal(0, 0.8, (6, genome_size(4)))
+GENOMES = np.random.default_rng(3).normal(0, 0.8, (6, genome_size(CONFIG, 4)))
 
 
 def around(a, b, full):
@@ -38,8 +38,8 @@ def test_a_recording_retells_the_life_it_recorded():
     recording = record(CONFIG, 9, GENOMES, 4)
     motion = unpack(pack(recording.motion))
     mind = unpack(pack(recording.mind))
-    policy = network_policy(GENOMES[None], 4)
-    from_mind = network_policy(mind["genomes"][None].astype(float), 4)
+    policy = network_policy(GENOMES[None], CONFIG, 4)
+    from_mind = network_policy(mind["genomes"][None].astype(float), CONFIG, 4)
 
     world = World(CONFIG, [9])
     food = motion["first_food"].astype(float)
@@ -90,7 +90,26 @@ def test_export_shows_the_first_test_world(tmp_path):
     assert len(index["history"]["seed-0"]) == 2
 
     population = runner.load_population(tmp_path / "runs/seed-0", 2)
-    policy = network_policy(population[runner.test_groups(config)], 3)
+    policy = network_policy(population[runner.test_groups(config)], config.world, 3)
     world = rollout(config.world, runner.TEST_SEEDS, policy)
     motion = unpack((tmp_path / "data" / index["replays"][1]["motion"]).read_bytes())
     assert motion["meals"].shape[1] == index["replays"][1]["eaten"] == world.eaten[0].sum()
+
+
+def test_social_rules_are_recorded():
+    config = WorldConfig(
+        size=40, agents=6, food=5, steps=200, heavy=6, heavy_radius=8.0, giving=True
+    )
+    genomes = np.random.default_rng(1).normal(0, 0.8, (6, genome_size(config, 4)))
+    recording = record(config, 2, genomes, 4)
+    motion = unpack(pack(recording.motion))
+    steps, givers, receivers = motion["gifts"].astype(int)
+    assert len(steps) == recording.world.gifts.sum() > 0
+    np.testing.assert_array_equal(np.bincount(givers, minlength=6), recording.world.gifts[0])
+    assert (givers != receivers).all()
+    assert motion["heavy_regrown"].shape[1] == recording.world.heavy_eaten[0] > 0
+    heavy = motion["first_heavy"].copy()
+    for _, item, x, y in motion["heavy_regrown"].T:
+        heavy[item] = x, y
+    gap = around(heavy / FULL * 40, recording.world.heavy[0], 40)
+    assert gap.max() <= 40 / FULL

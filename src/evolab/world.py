@@ -15,7 +15,7 @@ from evolab.config import WorldConfig
 
 THRUST = 0
 TURN = 1
-ACTION_SIZE = 2
+GIVE = 2  # only in worlds with giving; any positive value means yes
 
 Seed = int | Sequence[int]
 
@@ -34,6 +34,9 @@ class World:
         self.heading = np.stack([r.uniform(-np.pi, np.pi, c.agents) for r in self.rngs])
         self.food = np.stack([r.uniform(0, c.size, (c.food, 2)) for r in self.rngs])
 
+        if c.heavy:
+            self.heavy = np.stack([r.uniform(0, c.size, (c.heavy, 2)) for r in self.rngs])
+
         self.time = 0
         self.speed = np.zeros(shape)  # as a fraction of max_speed
         self.energy = np.full(shape, c.start_energy)
@@ -42,12 +45,18 @@ class World:
         # Totals since birth. Always: energy == start_energy + gained - spent.
         self.gained = np.zeros(shape)
         self.spent = np.zeros(shape)
-        self.eaten = np.zeros(shape, dtype=np.int64)
+        self.eaten = np.zeros(shape, dtype=np.int64)  # ordinary food
+        self.heavy_eaten = np.zeros(batch, dtype=np.int64)  # items, however many shared them
+        self.chances = np.zeros(
+            shape, dtype=np.int64
+        )  # steps with somebody close enough to give to
+        self.gifts = np.zeros(shape, dtype=np.int64)
+        self.receiver = np.full(shape, -1)  # whom each agent gave to in the last step, or -1
 
     def observe(self) -> np.ndarray:
-        """Inputs of every agent, ``(B, N, OBS_SIZE)``. Dead agents sense nothing."""
+        """Inputs of every agent, ``(B, N, config.inputs)``. Dead agents sense nothing."""
         c = self.config
-        obs = np.zeros((*self.energy.shape, sensors.OBS_SIZE))
+        obs = np.zeros((*self.energy.shape, c.inputs))
 
         delta = sensors.displacement(self.position, self.food, c.size)
         distance = np.hypot(delta[..., 0], delta[..., 1])
@@ -59,21 +68,32 @@ class World:
         distance[np.broadcast_to(~self.alive[:, None, :], distance.shape)] = np.inf
         obs[..., sensors.OTHERS] = sensors.sector_proximity(delta, distance, self.heading, c.vision)
 
+        if c.heavy:
+            delta = sensors.displacement(self.position, self.heavy, c.size)
+            distance = np.hypot(delta[..., 0], delta[..., 1])
+            obs[..., sensors.HEAVY] = sensors.sector_proximity(
+                delta, distance, self.heading, c.vision
+            )
+
         obs[..., sensors.ENERGY] = np.tanh(self.energy / (2 * c.start_energy))
         obs[..., sensors.SPEED] = self.speed
         obs[~self.alive] = 0.0
         return obs
 
     def step(self, action: np.ndarray) -> None:
-        """Advance one step. ``action`` is ``(B, N, ACTION_SIZE)``.
+        """Advance one step. ``action`` is ``(B, N, config.outputs)``.
 
         Thrust is clipped to [0, 1] and turn to [-1, 1], as fractions of the maximum.
         """
-        expected = (*self.energy.shape, ACTION_SIZE)
+        expected = (*self.energy.shape, self.config.outputs)
         if action.shape != expected:
             raise ValueError(f"action has shape {action.shape}, expected {expected}")
         self._move(action)
         self._eat()
+        if self.config.heavy:
+            self._eat_heavy()
+        if self.config.giving:
+            self._give(action[..., GIVE] > 0)
         self._pay()
         self.time += 1
 
@@ -105,6 +125,45 @@ class World:
         for b in np.flatnonzero(eats.any(axis=1)):
             items = np.sort(choice[b, eats[b]])
             self.food[b, items] = self.rngs[b].uniform(0, c.size, (len(items), 2))
+
+    def _eat_heavy(self) -> None:
+        c = self.config
+        delta = sensors.displacement(self.position, self.heavy, c.size)
+        near = np.hypot(delta[..., 0], delta[..., 1]) <= c.heavy_radius  # (B, N, H)
+        near &= self.alive[..., None]
+        company = near.sum(axis=1)  # (B, H)
+        eaten = company >= 2
+        share = np.where(eaten, c.heavy_energy / np.maximum(company, 1), 0.0)
+        gain = (near * share[:, None, :]).sum(axis=2)
+        self.gained += gain
+        self.energy += gain
+        self.heavy_eaten += eaten.sum(axis=1)
+        for b in np.flatnonzero(eaten.any(axis=1)):
+            items = np.flatnonzero(eaten[b])
+            self.heavy[b, items] = self.rngs[b].uniform(0, c.size, (len(items), 2))
+
+    def _give(self, willing: np.ndarray) -> None:
+        """All gifts of a step happen at once, so the order of the agents does not matter."""
+        c = self.config
+        delta = sensors.displacement(self.position, self.position, c.size)
+        distance = np.hypot(delta[..., 0], delta[..., 1])
+        distance[:, np.arange(c.agents), np.arange(c.agents)] = np.inf
+        distance[np.broadcast_to(~self.alive[:, None, :], distance.shape)] = np.inf
+        closest = distance.argmin(axis=2)
+        reach = np.take_along_axis(distance, closest[..., None], axis=2)[..., 0]
+        chance = self.alive & (reach <= c.gift_radius)
+        gives = chance & willing
+        amount = np.where(gives, np.minimum(c.gift_cost, self.energy), 0.0)
+        received = np.zeros_like(amount)
+        worlds = np.arange(len(amount))[:, None]
+        np.add.at(received, (worlds, closest), amount * c.gift_worth)
+
+        self.spent += amount
+        self.gained += received
+        self.energy += received - amount
+        self.chances += chance
+        self.gifts += gives
+        self.receiver = np.where(gives, closest, -1)
 
     def _pay(self) -> None:
         c = self.config
