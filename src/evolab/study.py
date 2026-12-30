@@ -19,6 +19,7 @@ import numpy as np
 from evolab.brains import network_policy
 from evolab.config import ExperimentConfig, parse_config
 from evolab.evolution import assign_groups, net_energy
+from evolab.metrics import Watch, inequality
 from evolab.policies import rollout
 from evolab.replay import input_layout, pack, record
 from evolab.runner import FIRST_TEST_SEED, load_population, read_config, saved_generations
@@ -64,8 +65,13 @@ def measure(run: Path) -> dict[str, float]:
     groups = assign_groups(config, np.random.default_rng(0))
     policy = network_policy(population[groups], config.world, config.evolution.hidden)
     seeds = range(FIRST_TEST_SEED, FIRST_TEST_SEED + config.worlds)
-    world = rollout(config.world, seeds, policy)
+    watch = Watch()
+    world = rollout(config.world, seeds, policy, watch.see)
     return {
+        "attack_rate": float(world.attacks.sum() / max(1, world.attack_chances.sum())),
+        "attack_chances": float(world.attack_chances.mean()),
+        "inequality": float(inequality(world.energy).mean()),
+        **watch.means(),
         "gift_rate": float(world.gifts.sum() / max(1, world.chances.sum())),
         "chances": float(world.chances.mean()),
         "heavy_eaten": float(world.heavy_eaten.mean()),

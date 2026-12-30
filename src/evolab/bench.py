@@ -22,7 +22,7 @@ EXACT = 100
 def bench(steps: int = 300, agents: int = 32, worlds: int = 1, policy: str = "network") -> dict:
     config = WorldConfig(agents=agents)
     if policy == "social":  # a network again, in a world with every rule switched on
-        config = WorldConfig(agents=agents, heavy=20, giving=True, gift_radius=10.0)
+        config = WorldConfig(agents=agents, heavy=20, giving=True, attacking=True)
     seeds = range(worlds)
     world = World(config, seeds)
     if policy in ("network", "social"):
@@ -49,6 +49,7 @@ def bench(steps: int = 300, agents: int = 32, worlds: int = 1, policy: str = "ne
         "steps_per_second": steps / elapsed,
         "eaten": world.eaten.ravel().tolist(),
         "gifts": world.gifts.ravel().tolist(),
+        "attacks": world.attacks.ravel().tolist(),
         "heavy_eaten": world.heavy_eaten.tolist(),
         "position": position.ravel().tolist(),
         "energy": energy.ravel().tolist(),

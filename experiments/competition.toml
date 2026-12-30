@@ -1,0 +1,68 @@
+# Does scarcity make them attack each other?
+#
+# An agent can take 0.05 energy per step from the closest other one, but stands still while it does.
+# The price of attacking is therefore the food it could have gathered. Attacking should pay where
+# that is less than 0.05 per step, so where food is scarce. Among clones it moves energy between
+# copies of the same genome and costs time, so there it should not pay at all.
+#
+# Written before the final runs (seeds 0-19). One pilot with seed 100 checked the scale: agents
+# gather 0.03 per step with 3 food items, 0.08 with 10 and 0.15 with 30. Nothing was changed after it.
+#   Metric: share of the chances to attack (somebody within reach) that were used, by the final
+#     generation in 64 unseen worlds.
+#   Controls: "inert" attacks take nothing and stop nobody, so they only drift.
+#   Each prediction counts as supported if the bootstrap interval of the paired difference to the
+#     control lies on the predicted side, at 95% for all four together (Bonferroni).
+#   Reported without a prediction: the condition "medium", inequality, food eaten and survival.
+[study]
+metric = "attack_rate"
+
+[world]
+size = 50.0
+agents = 8
+food = 3
+steps = 500
+attacking = true
+attack_take = 0.05
+
+[evolution]
+population = 64
+lives = 8
+generations = 150
+
+[conditions.scarce_inert]
+world.attack_take = 0.0
+
+[conditions.scarce]
+
+[conditions.medium]
+world.food = 10
+
+[conditions.plenty_inert]
+world.food = 30
+world.attack_take = 0.0
+
+[conditions.plenty]
+world.food = 30
+
+[conditions.scarce_clones]
+evolution.family = 8
+
+[[predictions]]
+condition = "scarce"
+control = "scarce_inert"
+direction = "more"
+
+[[predictions]]
+condition = "plenty"
+control = "plenty_inert"
+direction = "less"
+
+[[predictions]]
+condition = "scarce_clones"
+control = "scarce_inert"
+direction = "less"
+
+[[predictions]]
+condition = "scarce"
+control = "plenty"
+direction = "more"

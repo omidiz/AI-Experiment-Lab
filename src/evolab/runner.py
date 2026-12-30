@@ -111,6 +111,8 @@ def train(
         }
         if config.world.giving:
             row["gift_rate"] = float(world.gifts.sum() / max(1, world.chances.sum()))
+        if config.world.attacking:
+            row["attack_rate"] = float(world.attacks.sum() / max(1, world.attack_chances.sum()))
         if config.world.heavy:
             row["heavy_eaten"] = float(world.heavy_eaten.mean())
         history.append(row)

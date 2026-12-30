@@ -44,6 +44,7 @@ def record(config: WorldConfig, seed: Seed, genomes: np.ndarray, hidden: int) ->
     first_heavy = world.heavy[0].copy() if config.heavy else None
     heavy_regrown: list[tuple[int, int, float, float]] = []
     gifts: list[tuple[int, int, int]] = []  # step, giver, receiver
+    attacks: list[tuple[int, int, int]] = []  # step, attacker, victim
 
     def keep() -> np.ndarray:
         obs = world.observe()
@@ -67,6 +68,9 @@ def record(config: WorldConfig, seed: Seed, genomes: np.ndarray, hidden: int) ->
         if config.giving:
             givers = np.flatnonzero(world.receiver[0] >= 0)
             gifts += [(step, giver, world.receiver[0, giver]) for giver in givers]
+        if config.attacking:
+            attackers = np.flatnonzero(world.victim[0] >= 0)
+            attacks += [(step, attacker, world.victim[0, attacker]) for attacker in attackers]
     keep()
 
     def wrapped(values: np.ndarray, full_range: float) -> np.ndarray:
@@ -91,6 +95,8 @@ def record(config: WorldConfig, seed: Seed, genomes: np.ndarray, hidden: int) ->
         motion["heavy_regrown"] = regrowth(heavy_regrown)
     if config.giving:
         motion["gifts"] = np.array(gifts).reshape(-1, 3).T.astype("<u2")
+    if config.attacking:
+        motion["attacks"] = np.array(attacks).reshape(-1, 3).T.astype("<u2")
     mind = {
         # Every sense lies between 0 and 1. (N, inputs, frames)
         "senses": np.round(np.array(senses) * 255).astype("u1").transpose(1, 2, 0),
@@ -110,6 +116,8 @@ def input_layout(config: WorldConfig) -> dict:
         "heavy": sensors.HEAVY.start if config.heavy else None,
         "size": config.inputs,
         "outputs": config.outputs,
+        "give": 2 if config.giving else None,
+        "attack": config.outputs - 1 if config.attacking else None,
     }
 
 
