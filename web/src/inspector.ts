@@ -11,6 +11,7 @@ export class Inspector {
   private readonly network = find<HTMLCanvasElement>("#network");
   private readonly food: SVGPathElement[] = [];
   private readonly others: SVGPathElement[] = [];
+  private readonly heavy: SVGPathElement[] = [];
 
   constructor(
     private readonly inputs: Inputs,
@@ -23,7 +24,8 @@ export class Inspector {
       const a = ((k + 0.5) / inputs.sectors) * 2 * Math.PI;
       senses.append(svg("line", { x2: RADIUS * Math.sin(a), y2: -RADIUS * Math.cos(a), class: "ring" }));
     }
-    for (const [list, name] of [[this.others, "creature"], [this.food, "food"]] as const) {
+    const kinds = [[this.others, "creature"], [this.heavy, "heavy"], [this.food, "food"]] as const;
+    for (const [list, name] of kinds) {
       for (let k = 0; k < inputs.sectors; k++) list.push(svg("path", { class: `arc ${name}` }));
       senses.append(...list);
     }
@@ -42,15 +44,17 @@ export class Inspector {
     const eaten = motion.eaten(agent, frame);
     this.state.textContent = alive
       ? `Has eaten ${eaten} and holds ${energy.toFixed(1)} energy.`
-      : `Starved after eating ${eaten}.`;
+      : `Died after eating ${eaten}.`;
     if (!mind) return;
     const thought = mind.think(agent, frame);
     for (let k = 0; k < this.inputs.sectors; k++) {
       this.arc(this.food[k], k, thought.senses[this.inputs.food + k]);
       this.arc(this.others[k], k, thought.senses[this.inputs.others + k]);
+      const { heavy } = this.inputs;
+      this.arc(this.heavy[k], k, heavy === null ? 0 : thought.senses[heavy + k]);
     }
     this.wiring(thought, alive, colours);
-    const [speed, turn, give] = thought.action;
+    const [speed, turn] = thought.action;
     const degrees = Math.round((Math.abs(turn) * this.maxTurn * 180) / Math.PI);
     find("#thrust").textContent = alive ? `${Math.round(speed * 100)}%` : "None";
     find("#turn").textContent = !alive
@@ -58,7 +62,11 @@ export class Inspector {
       : degrees === 0
         ? "Straight on"
         : `${degrees}° ${turn > 0 ? "right" : "left"}`;
-    if (give !== undefined) find("#give").textContent = alive && give > 0 ? "Yes, if near" : "No";
+    for (const choice of ["give", "attack"] as const) {
+      const output = this.inputs[choice];
+      if (output === null) continue;
+      find(`#${choice}`).textContent = alive && thought.action[output] > 0 ? "Yes, if near" : "No";
+    }
   }
 
   /** The creature knows only direction and distance, so mark the whole sector at that distance. */
@@ -77,10 +85,10 @@ export class Inspector {
     const { context: c, width, height } = prepare(this.network);
     const { inputs } = this;
     const [left, middle, right] = [62, width * 0.56, width - 52];
-    // Leave gaps between the groups: food, others, own body.
-    const rows = inputs.size + 2;
-    const inputY = (i: number) =>
-      ((i + 0.5 + (i >= inputs.others ? 1 : 0) + (i >= inputs.energy ? 1 : 0)) / rows) * height;
+    // Leave gaps between the groups: food, others, own body, heavy food.
+    const starts = [inputs.others, inputs.energy, inputs.heavy ?? inputs.size];
+    const rows = inputs.size + (inputs.heavy === null ? 2 : 3);
+    const inputY = (i: number) => ((i + 0.5 + starts.filter((s) => i >= s).length) / rows) * height;
     const neuronY = (j: number) => ((j + 0.5) / neurons.length) * height;
     const outputY = (k: number) => (height * (k + 1)) / (action.length + 1);
 
@@ -124,7 +132,8 @@ export class Inspector {
     };
     const sign = (value: number) => (value > 0 ? colours.push : colours.pull);
     senses.forEach((value, i) => {
-      const colour = i < inputs.others ? colours.food : i < inputs.energy ? colours.creature : colours.ink;
+      const food = i < inputs.others || (inputs.heavy !== null && i >= inputs.heavy);
+      const colour = food ? colours.food : i < inputs.energy ? colours.creature : colours.ink;
       node(left, inputY(i), value, colour);
     });
     neurons.forEach((value, j) => node(middle, neuronY(j), value, sign(value)));
@@ -140,9 +149,13 @@ export class Inspector {
     c.fillText("Others", left - 12, (inputY(inputs.others) + inputY(inputs.energy - 1)) / 2);
     c.fillText("Energy", left - 12, inputY(inputs.energy));
     c.fillText("Speed", left - 12, inputY(inputs.speed));
+    if (inputs.heavy !== null) {
+      c.fillText("Heavy", left - 12, (inputY(inputs.heavy) + inputY(inputs.size - 1)) / 2);
+    }
     c.textAlign = "left";
-    ["Speed", "Turn", "Give"].slice(0, action.length).forEach((name, k) => {
-      c.fillText(name, right + 11, outputY(k));
-    });
+    const names = ["Speed", "Turn"];
+    if (inputs.give !== null) names[inputs.give] = "Give";
+    if (inputs.attack !== null) names[inputs.attack] = "Attack";
+    names.forEach((name, k) => c.fillText(name, right + 11, outputY(k)));
   }
 }

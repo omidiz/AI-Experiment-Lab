@@ -1,156 +1,85 @@
 import "./fonts";
 import { find } from "./dom";
-import { type Column, dotPlot, resultTable } from "./dotplot";
-import { get, play, report } from "./player";
-import type { CooperationIndex, FamilyReplay } from "./replay";
+import { play, report } from "./player";
+import type { StudyReplay } from "./replay";
+import { finePercent, loadStudy, oneDecimal, percent, type Place, scale, studyChart, table } from "./study";
 
-const percent = (value: number) => `${Math.round(value * 100)}%`;
-const finePercent = (value: number) => `${(value * 100).toFixed(1)}%`;
-const oneDecimal = (value: number) => value.toFixed(1);
 const familyName = (size: number) => (size === 1 ? "Strangers" : `Families of ${size}`);
-
-/** Draw now and whenever the width changes. */
-function responsive(host: HTMLElement, draw: (width: number) => void) {
-  new ResizeObserver(() => host.clientWidth && draw(host.clientWidth)).observe(host);
-}
-
-/** Giving against relatedness. The family sizes on the axis choose what the second slide shows. */
-class GivingChart {
-  private readonly host = find<HTMLElement>("#giving-chart");
-  private width = 0;
-
-  constructor(
-    private readonly index: CooperationIndex,
-    private selected: FamilyReplay,
-    private readonly choose: (replay: FamilyReplay) => void,
-  ) {
-    responsive(this.host, (width) => {
-      this.width = width;
-      this.draw();
-    });
-  }
-
-  select(replay: FamilyReplay) {
-    this.selected = replay;
-    this.draw();
-  }
-
-  private draw() {
-    if (!this.width) return;
-    const { conditions } = this.index.giving;
-    const focused = this.host.contains(document.activeElement);
-    this.host.replaceChildren();
-    const x = dotPlot(
-      this.host,
-      {
-        columns: this.index.replays.map(({ condition }) => ({
-          at: conditions[condition].relatedness,
-          condition: conditions[condition],
-        })),
-        top: 1,
-        ticks: [0, 0.25, 0.5, 0.75, 1],
-        format: percent,
-        formatTick: percent,
-        divide: { at: 1 / 3, before: "Giving should die out", after: "Giving should spread" },
-        band: { condition: conditions.inert, label: "Gifts without effect" },
-        label: "Share of chances to give that were used, against relatedness. The numbers are in the table below.",
-      },
-      this.width,
-    );
-    const axis = document.createElement("fieldset");
-    const legend = document.createElement("legend");
-    legend.textContent = "Family size on the second slide";
-    axis.append(legend);
-    for (const replay of this.index.replays) {
-      const label = document.createElement("label");
-      label.style.left = `${x(conditions[replay.condition].relatedness)}px`;
-      const radio = document.createElement("input");
-      radio.type = "radio";
-      radio.name = "family";
-      radio.checked = replay === this.selected;
-      radio.addEventListener("change", () => this.choose(replay));
-      label.append(radio, String(replay.family));
-      axis.append(label);
-    }
-    const name = document.createElement("p");
-    name.className = "axis-name";
-    name.textContent = "Family size, placed by how related two companions are on average";
-    this.host.append(axis, name);
-    if (focused) axis.querySelector<HTMLInputElement>("input:checked")?.focus();
-  }
-}
-
-function heavyChart(index: CooperationIndex) {
-  const c = index.heavy.conditions;
-  const names: [string, string, Column][] = [
-    ["Strangers, worthless", "worth 0", { at: 0, condition: c.strangers_worthless, control: true }],
-    ["Strangers, valuable", "worth 4", { at: 0.3, condition: c.strangers }],
-    ["Clones, worthless", "worth 0", { at: 0.7, condition: c.clones_worthless, control: true }],
-    ["Clones, valuable", "worth 4", { at: 1, condition: c.clones }],
-  ];
-  const host = find<HTMLElement>("#heavy-chart");
-  const highest = Math.max(...names.flatMap(([, , column]) => column.condition.values));
-  const step = highest > 40 ? 20 : highest > 20 ? 10 : highest > 8 ? 5 : 2;
-  const top = Math.ceil(highest / step) * step;
-  responsive(host, (width) => {
-    host.replaceChildren();
-    const x = dotPlot(
-      host,
-      {
-        columns: names.map(([, , column]) => column),
-        top,
-        ticks: Array.from({ length: top / step + 1 }, (_, i) => i * step),
-        format: oneDecimal,
-        formatTick: String,
-        label: "Heavy food eaten per world. The numbers are in the table below.",
-      },
-      width,
-    );
-    const axis = document.createElement("div");
-    axis.className = "columns";
-    const place = (at: number, text: string, line: number) => {
-      const span = document.createElement("span");
-      span.style.left = `${x(at)}px`;
-      span.style.top = `${line * 1.25}em`;
-      span.textContent = text;
-      axis.append(span);
-    };
-    for (const [, text, { at }] of names) place(at, text, 0);
-    place(0.15, "Strangers", 1);
-    place(0.85, "Clones", 1);
-    host.append(axis);
-  });
-  find("#heavy-table").replaceChildren(
-    resultTable(names.map(([name, , { condition }]) => [name, condition]), oneDecimal),
-  );
-}
 
 async function start() {
   const folder = "cooperation/";
-  const index: CooperationIndex = await (await get(`${folder}index.json`)).json();
-  const { replays, giving } = index;
+  const index = await loadStudy(folder);
+  const { replays } = index;
+  const giving = index.results.giving.conditions;
+  const heavy = index.results.heavy.conditions;
   find("#generations").textContent = String(index.generations);
-  find("#runs").textContent = String(giving.conditions.inert.values.length);
-  find("#giving-table").replaceChildren(
-    resultTable(
-      [
-        ["Gifts without effect", giving.conditions.inert],
-        ...replays.map((r) => [familyName(r.family), giving.conditions[r.condition]] as [string, typeof giving.conditions.inert]),
-      ],
-      finePercent,
-    ),
-  );
-  heavyChart(index);
+  find("#runs").textContent = String(giving.inert.values.length);
 
   const last = replays[replays.length - 1];
-  const chart = new GivingChart(index, last, (replay) => {
-    chart.select(replay);
-    find("#lead-family").textContent = replay.family === 1 ? "groups of strangers too, not families" : `families of ${replay.family}`;
+  const choose = (replay: StudyReplay) => {
+    find("#lead-family").textContent =
+      replay.family === 1 ? "groups of strangers too, not families" : `families of ${replay.family}`;
     void ready.then((show) => show(replay));
+  };
+  studyChart({
+    host: "#giving-chart",
+    places: replays.map((replay) => {
+      const condition = giving[replay.condition];
+      return { at: condition.relatedness, condition, name: String(replay.family), replay };
+    }),
+    axisName: "Family size, placed by how related two companions are on average",
+    plot: {
+      top: 1,
+      ticks: [0, 0.25, 0.5, 0.75, 1],
+      format: percent,
+      formatTick: percent,
+      divide: { at: 1 / 3, before: "Giving should die out", after: "Giving should spread" },
+      band: { condition: giving.inert, label: "Gifts without effect" },
+      label: "Share of chances to give that were used, against relatedness. The numbers are in the table below.",
+    },
+    choice: { legend: "Family size on the second slide", selected: last, choose },
   });
+  table(
+    "#giving-table",
+    [
+      ["Gifts without effect", giving.inert],
+      ...replays.map((r) => [familyName(r.family), giving[r.condition]] as [string, typeof giving.inert]),
+    ],
+    finePercent,
+  );
+
+  const places: Place[] = [
+    { at: 0, name: "worth 0", condition: heavy.strangers_worthless, control: true },
+    { at: 0.3, name: "worth 4", condition: heavy.strangers },
+    { at: 0.7, name: "worth 0", condition: heavy.clones_worthless, control: true },
+    { at: 1, name: "worth 4", condition: heavy.clones },
+  ];
+  studyChart({
+    host: "#heavy-chart",
+    places,
+    groups: [{ at: 0.15, name: "Strangers" }, { at: 0.85, name: "Clones" }],
+    plot: {
+      ...scale(places),
+      format: oneDecimal,
+      formatTick: String,
+      label: "Heavy food eaten per world. The numbers are in the table below.",
+    },
+  });
+  table(
+    "#heavy-table",
+    [
+      ["Strangers, worthless", heavy.strangers_worthless],
+      ["Strangers, valuable", heavy.strangers],
+      ["Clones, worthless", heavy.clones_worthless],
+      ["Clones, valuable", heavy.clones],
+    ],
+    oneDecimal,
+  );
+
   const ready = play({
     index,
     folder,
+    families: true,
     left: replays.find((r) => r.family === 1)!,
     right: last,
     title: (replay) => familyName(replay.family),

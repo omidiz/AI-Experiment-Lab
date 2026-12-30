@@ -62,9 +62,16 @@ BASELINES: dict[str, Callable[[WorldConfig, Sequence[int]], Policy]] = {
 }
 
 
-def rollout(config: WorldConfig, seeds: Sequence[Seed], policy: Policy) -> World:
-    """Run one full lifetime and return the final world."""
+def rollout(
+    config: WorldConfig,
+    seeds: Sequence[Seed],
+    policy: Policy,
+    watch: Callable[[World], None] | None = None,
+) -> World:
+    """Run one lifetime and return the final world. ``watch`` sees the world after each step."""
     world = World(config, seeds)
     for _ in range(config.steps):
         world.step(policy(world.observe()))
+        if watch is not None:
+            watch(world)
     return world

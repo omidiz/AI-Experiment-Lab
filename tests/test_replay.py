@@ -6,7 +6,7 @@ from evolab import runner
 from evolab.brains import genome_size, network_policy
 from evolab.config import EvolutionConfig, ExperimentConfig, WorldConfig
 from evolab.policies import rollout
-from evolab.replay import FULL, pack, record, unpack
+from evolab.replay import FULL, input_layout, pack, record, unpack
 from evolab.world import World
 
 CONFIG = WorldConfig(agents=6, food=30, steps=300, start_energy=1.5)
@@ -113,3 +113,16 @@ def test_social_rules_are_recorded():
         heavy[item] = x, y
     gap = around(heavy / FULL * 40, recording.world.heavy[0], 40)
     assert gap.max() <= 40 / FULL
+
+
+def test_attacks_are_recorded():
+    config = WorldConfig(size=40, agents=6, food=5, steps=200, giving=True, attacking=True)
+    genomes = np.random.default_rng(1).normal(0, 0.8, (6, genome_size(config, 4)))
+    recording = record(config, 2, genomes, 4)
+    steps, attackers, victims = unpack(pack(recording.motion))["attacks"].astype(int)
+    assert len(steps) == recording.world.attacks.sum() > 0
+    np.testing.assert_array_equal(np.bincount(attackers, minlength=6), recording.world.attacks[0])
+    assert (attackers != victims).all()
+    assert (steps >= 1).all() and (steps <= 200).all()
+    layout = input_layout(config)
+    assert (layout["give"], layout["attack"], layout["outputs"]) == (2, 3, 4)

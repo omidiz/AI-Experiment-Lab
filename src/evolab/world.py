@@ -16,6 +16,7 @@ from evolab.config import WorldConfig
 THRUST = 0
 TURN = 1
 GIVE = 2  # only in worlds with giving; any positive value means yes
+ATTACK = -1  # likewise, only in worlds with attacking
 
 Seed = int | Sequence[int]
 
@@ -39,7 +40,7 @@ class World:
 
         self.time = 0
         self.speed = np.zeros(shape)  # as a fraction of max_speed
-        self.energy = np.full(shape, c.start_energy)
+        self.energy = np.full(shape, float(c.start_energy))
         self.alive = np.ones(shape, dtype=bool)
 
         # Totals since birth. Always: energy == start_energy + gained - spent.
@@ -47,11 +48,13 @@ class World:
         self.spent = np.zeros(shape)
         self.eaten = np.zeros(shape, dtype=np.int64)  # ordinary food
         self.heavy_eaten = np.zeros(batch, dtype=np.int64)  # items, however many shared them
-        self.chances = np.zeros(
-            shape, dtype=np.int64
-        )  # steps with somebody close enough to give to
+        # Steps with somebody close enough to give to, and to attack.
+        self.chances = np.zeros(shape, dtype=np.int64)
+        self.attack_chances = np.zeros(shape, dtype=np.int64)
         self.gifts = np.zeros(shape, dtype=np.int64)
         self.receiver = np.full(shape, -1)  # whom each agent gave to in the last step, or -1
+        self.attacks = np.zeros(shape, dtype=np.int64)
+        self.victim = np.full(shape, -1)  # whom each agent attacked in the last step, or -1
 
     def observe(self) -> np.ndarray:
         """Inputs of every agent, ``(B, N, config.inputs)``. Dead agents sense nothing."""
@@ -62,11 +65,11 @@ class World:
         distance = np.hypot(delta[..., 0], delta[..., 1])
         obs[..., sensors.FOOD] = sensors.sector_proximity(delta, distance, self.heading, c.vision)
 
-        delta = sensors.displacement(self.position, self.position, c.size)
-        distance = np.hypot(delta[..., 0], delta[..., 1])
-        distance[:, np.arange(c.agents), np.arange(c.agents)] = np.inf  # not itself
-        distance[np.broadcast_to(~self.alive[:, None, :], distance.shape)] = np.inf
-        obs[..., sensors.OTHERS] = sensors.sector_proximity(delta, distance, self.heading, c.vision)
+        if c.see_others:
+            delta, distance = self.to_others()
+            obs[..., sensors.OTHERS] = sensors.sector_proximity(
+                delta, distance, self.heading, c.vision
+            )
 
         if c.heavy:
             delta = sensors.displacement(self.position, self.heavy, c.size)
@@ -80,6 +83,22 @@ class World:
         obs[~self.alive] = 0.0
         return obs
 
+    def to_others(self) -> tuple[np.ndarray, np.ndarray]:
+        """Vectors and distances between agents ``(B, N, N)``, infinite to oneself and the dead."""
+        c = self.config
+        delta = sensors.displacement(self.position, self.position, c.size)
+        distance = np.hypot(delta[..., 0], delta[..., 1])
+        distance[:, np.arange(c.agents), np.arange(c.agents)] = np.inf
+        distance[np.broadcast_to(~self.alive[:, None, :], distance.shape)] = np.inf
+        return delta, distance
+
+    def _closest_other(self, radius: float) -> tuple[np.ndarray, np.ndarray]:
+        """The closest living agent to each one, and whether a living agent has it in reach."""
+        _, distance = self.to_others()
+        closest = distance.argmin(axis=2)
+        reach = np.take_along_axis(distance, closest[..., None], axis=2)[..., 0]
+        return closest, self.alive & (reach <= radius)
+
     def step(self, action: np.ndarray) -> None:
         """Advance one step. ``action`` is ``(B, N, config.outputs)``.
 
@@ -88,6 +107,8 @@ class World:
         expected = (*self.energy.shape, self.config.outputs)
         if action.shape != expected:
             raise ValueError(f"action has shape {action.shape}, expected {expected}")
+        if self.config.attacking:
+            action = self._attack(action)
         self._move(action)
         self._eat()
         if self.config.heavy:
@@ -145,13 +166,7 @@ class World:
     def _give(self, willing: np.ndarray) -> None:
         """All gifts of a step happen at once, so the order of the agents does not matter."""
         c = self.config
-        delta = sensors.displacement(self.position, self.position, c.size)
-        distance = np.hypot(delta[..., 0], delta[..., 1])
-        distance[:, np.arange(c.agents), np.arange(c.agents)] = np.inf
-        distance[np.broadcast_to(~self.alive[:, None, :], distance.shape)] = np.inf
-        closest = distance.argmin(axis=2)
-        reach = np.take_along_axis(distance, closest[..., None], axis=2)[..., 0]
-        chance = self.alive & (reach <= c.gift_radius)
+        closest, chance = self._closest_other(c.gift_radius)
         gives = chance & willing
         amount = np.where(gives, np.minimum(c.gift_cost, self.energy), 0.0)
         received = np.zeros_like(amount)
@@ -164,6 +179,32 @@ class World:
         self.chances += chance
         self.gifts += gives
         self.receiver = np.where(gives, closest, -1)
+
+    def _attack(self, action: np.ndarray) -> np.ndarray:
+        """Take energy from the closest other agent. Returns the actions with attackers at rest.
+
+        All attacks of a step happen at once. Whoever is attacked by several loses more, up to all
+        they have, and the attackers share it equally.
+        """
+        c = self.config
+        closest, chance = self._closest_other(c.attack_radius)
+        attacks = chance & (action[..., ATTACK] > 0)
+        worlds = np.arange(len(attacks))[:, None]
+        attackers = np.zeros_like(self.energy)
+        np.add.at(attackers, (worlds, closest), attacks)
+        lost = np.minimum(attackers * c.attack_take, self.energy)
+        taken = np.where(attacks, (lost / np.maximum(attackers, 1))[worlds, closest], 0.0)
+
+        self.spent += lost
+        self.gained += taken
+        self.energy += taken - lost
+        self.attack_chances += chance
+        self.attacks += attacks
+        self.victim = np.where(attacks, closest, -1)
+        if c.attack_take > 0:
+            action = action.copy()
+            action[..., THRUST][attacks] = 0.0
+        return action
 
     def _pay(self) -> None:
         c = self.config

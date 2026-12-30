@@ -19,9 +19,16 @@ import numpy as np
 from evolab.brains import network_policy
 from evolab.config import ExperimentConfig, parse_config
 from evolab.evolution import assign_groups, net_energy
+from evolab.metrics import Watch, inequality
 from evolab.policies import rollout
 from evolab.replay import input_layout, pack, record
-from evolab.runner import FIRST_TEST_SEED, load_population, read_config, saved_generations
+from evolab.runner import (
+    FIRST_TEST_SEED,
+    load_population,
+    read_config,
+    read_seed,
+    saved_generations,
+)
 
 RESAMPLES = 20_000
 
@@ -64,8 +71,13 @@ def measure(run: Path) -> dict[str, float]:
     groups = assign_groups(config, np.random.default_rng(0))
     policy = network_policy(population[groups], config.world, config.evolution.hidden)
     seeds = range(FIRST_TEST_SEED, FIRST_TEST_SEED + config.worlds)
-    world = rollout(config.world, seeds, policy)
+    watch = Watch()
+    world = rollout(config.world, seeds, policy, watch.see)
     return {
+        "attack_rate": float(world.attacks.sum() / max(1, world.attack_chances.sum())),
+        "attack_chances": float(world.attack_chances.mean()),
+        "inequality": float(inequality(world.energy).mean()),
+        **watch.means(),
         "gift_rate": float(world.gifts.sum() / max(1, world.chances.sum())),
         "chances": float(world.chances.mean()),
         "heavy_eaten": float(world.heavy_eaten.mean()),
@@ -119,18 +131,16 @@ def summarise(study: Study, rows: dict[str, dict[int, dict[str, float]]]) -> dic
     return result
 
 
-def export_study(runs: Path, giving: dict, heavy: dict, out: Path) -> dict:
-    """Write what the page about cooperation shows: both results, and one world of each family size.
+def export_study(runs: Path, show: list[str], results: dict[str, dict], out: Path) -> dict:
+    """Write what a page about a study shows: all results, and a world for each condition named.
 
     As on the main page, the world is the first test world of the first run, not a chosen one.
     """
     out.mkdir(parents=True, exist_ok=True)
     replays = []
-    for name, condition in giving["conditions"].items():
-        run = runs / name / f"seed-{min(condition['seeds'])}"
+    for name in show:
+        run = min((runs / name).glob("seed-*"), key=read_seed)
         config = read_config(run)
-        if config.world.gift_cost == 0:
-            continue
         genomes = load_population(run, saved_generations(run)[-1])
         family_numbers = assign_groups(config, np.random.default_rng(0))[0]
         hidden = config.evolution.hidden
@@ -149,6 +159,8 @@ def export_study(runs: Path, giving: dict, heavy: dict, out: Path) -> dict:
                 "eaten": int(world.eaten.sum()),
                 "alive": int(world.alive.sum()),
                 "gifts": int(world.gifts.sum()),
+                "attacks": int(world.attacks.sum()),
+                "heavy_eaten": int(world.heavy_eaten.sum()),
             }
         )
     index = {
@@ -157,8 +169,7 @@ def export_study(runs: Path, giving: dict, heavy: dict, out: Path) -> dict:
         "hidden": config.evolution.hidden,
         "inputs": input_layout(config.world),
         "replays": replays,
-        "giving": giving,
-        "heavy": heavy,
+        "results": results,
     }
     (out / "index.json").write_text(json.dumps(index) + "\n", encoding="utf-8")
     return index

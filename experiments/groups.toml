@@ -1,0 +1,64 @@
+# Do they form groups, and only when company is worth something?
+#
+# Creatures that gather around the same food look like a group without being one. The control is
+# therefore a population that evolved in the same kind of world without sensing other agents.
+# Heavy food is eaten only when at least two agents are close to it: it makes company valuable. When
+# it is worth nothing, others are only competitors for food.
+#
+# Written before the final runs (seeds 0-19):
+#   Metric: distance to the closest other agent, averaged over agents and steps, by the final
+#     generation in 64 unseen worlds.
+#   Predictions, for clones (families of 8): with valuable heavy food those who see others stay
+#     closer together than those who do not; with worthless heavy food they stay further apart. Each
+#     is supported if the bootstrap interval of the paired difference to the control lies on the
+#     predicted side, at 95% for both together (Bonferroni).
+#   Reported without a prediction: alignment of headings, heavy food eaten, and the two conditions
+#     with strangers.
+#   The four conditions that see others are the same runs as in heavy.toml, measured anew. This
+#     metric had not been compared between conditions before the predictions were written.
+[study]
+metric = "neighbour_distance"
+
+[world]
+size = 50.0
+agents = 8
+food = 10
+steps = 500
+heavy = 5
+heavy_energy = 4.0
+heavy_radius = 3.0
+
+[evolution]
+population = 64
+lives = 8
+generations = 150
+family = 8
+
+[conditions.valuable_seeing]
+
+[conditions.valuable_blind]
+world.see_others = false
+
+[conditions.worthless_seeing]
+world.heavy_energy = 0.0
+
+[conditions.worthless_blind]
+world.heavy_energy = 0.0
+world.see_others = false
+
+[conditions.valuable_strangers]
+evolution.family = 1
+
+[conditions.worthless_strangers]
+world.heavy_energy = 0.0
+evolution.family = 1
+
+[[predictions]]
+condition = "valuable_seeing"
+control = "valuable_blind"
+direction = "less"
+
+[[predictions]]
+condition = "worthless_seeing"
+control = "worthless_blind"
+direction = "more"

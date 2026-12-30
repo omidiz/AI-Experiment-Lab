@@ -41,6 +41,14 @@ class WorldConfig:
     gift_worth: float = 3.0
     gift_radius: float = 5.0
 
+    # An agent may take energy from the closest other one, but stands still while it does: the price
+    # of attacking is the food it could have gathered in that time.
+    attacking: bool = False
+    attack_take: float = 0.05  # per step; 0 makes attacks inert: they take nothing and stop nobody
+    attack_radius: float = 5.0
+
+    see_others: bool = True  # without it, the senses for other agents stay silent
+
     def __post_init__(self) -> None:
         for name in (
             "size",
@@ -52,6 +60,7 @@ class WorldConfig:
             "start_energy",
             "heavy_radius",
             "gift_radius",
+            "attack_radius",
         ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"world.{name} must be positive")
@@ -65,6 +74,7 @@ class WorldConfig:
             "heavy_energy",
             "gift_cost",
             "gift_worth",
+            "attack_take",
         ):
             if getattr(self, name) < 0:
                 raise ValueError(f"world.{name} must not be negative")
@@ -78,8 +88,8 @@ class WorldConfig:
 
     @property
     def outputs(self) -> int:
-        """Number of decisions: speed, turn and, if possible, giving."""
-        return 3 if self.giving else 2
+        """Number of decisions: speed, turn and, if possible, giving and attacking."""
+        return 2 + self.giving + self.attacking
 
 
 @dataclass(frozen=True)

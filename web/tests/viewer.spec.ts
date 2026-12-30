@@ -5,8 +5,8 @@ import { data, expectClose, load, open, python, seek, stat } from "./helpers";
 const index: ForagingIndex = JSON.parse(data("index.json").toString());
 const last = index.replays[index.replays.length - 1];
 test("recordings decode to the same world as in Python", async () => {
-  const { agents, food, size, steps } = index.world;
-  const motion = new Motion(await load(last.motion), agents, food, size);
+  const { agents, size, steps } = index.world;
+  const motion = new Motion(await load(last.motion), agents, size);
   const mind = new Mind(await load(last.mind), agents, index.inputs, index.hidden);
   const expected = python(`
 import json, numpy as np
@@ -77,8 +77,8 @@ test("another generation can be put on the right slide", async ({ page }) => {
 test("a creature can be inspected by pointer and by keyboard", async ({ page }) => {
   const problems = await open(page);
   await seek(page, 500);
-  const { agents, food, size } = index.world;
-  const motion = new Motion(await load(last.motion), agents, food, size);
+  const { agents, size } = index.world;
+  const motion = new Motion(await load(last.motion), agents, size);
   const mind = new Mind(await load(last.mind), agents, index.inputs, index.hidden);
   const canvas = page.locator('[data-side="right"] canvas');
   const box = (await canvas.boundingBox())!;

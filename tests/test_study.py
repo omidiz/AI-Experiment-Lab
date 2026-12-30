@@ -1,8 +1,11 @@
+import json
+
 import numpy as np
 import pytest
 
 from evolab.cli import main
 from evolab.config import ExperimentConfig
+from evolab.replay import unpack
 from evolab.study import Prediction, Study, interval, load_study, summarise
 
 STUDY = """
@@ -85,3 +88,18 @@ def test_study_from_the_command_line(tmp_path, capsys):
     main([*arguments, "--save", str(tmp_path / "b.json")])
     assert "trained" not in capsys.readouterr().out  # finished runs are reused
     assert (tmp_path / "a.json").read_text() == (tmp_path / "b.json").read_text()
+
+
+def test_export_replays_the_named_conditions(tmp_path):
+    path = tmp_path / "s.toml"
+    path.write_text(STUDY)
+    runs, results, out = tmp_path / "runs", tmp_path / "s.json", tmp_path / "data"
+    main(["study", str(path), "--seeds", "0-1", "--out", str(runs), "--save", str(results)])
+    show = ["--show", "clones", "--results", str(results)]
+    main(["export-study", str(runs), *show, "--out", str(out)])
+    index = json.loads((out / "index.json").read_text())
+    (replay,) = index["replays"]
+    assert replay["condition"] == "clones" and len(set(replay["relatives"])) == 1
+    assert index["results"]["s"] == json.loads(results.read_text())
+    motion = unpack((out / replay["motion"]).read_bytes())
+    assert motion["gifts"].shape[1] == replay["gifts"]

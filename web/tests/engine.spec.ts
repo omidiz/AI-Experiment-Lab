@@ -27,9 +27,11 @@ test("the engine in the browser matches native Python and is fast enough", async
     );
     expect(browser.eaten).toEqual(native.eaten);
     expect(browser.gifts).toEqual(native.gifts);
+    expect(browser.attacks).toEqual(native.attacks);
     expect(browser.heavy_eaten).toEqual(native.heavy_eaten);
     if (browser.policy === "social") {
       expect(Math.max(...native.gifts)).toBeGreaterThan(0); // the new rules did take part
+      expect(Math.max(...native.attacks)).toBeGreaterThan(0);
       expect(native.heavy_eaten[0]).toBeGreaterThan(0);
     }
     expectClose(browser.position, native.position);

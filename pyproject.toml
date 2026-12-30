@@ -3,6 +3,7 @@ name = "evolab"
 version = "0.1.0"
 description = "A 2D artificial-life lab: small neural networks that compete, cooperate and evolve."
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 # The engine must stay NumPy-only: the same source runs in the browser on Pyodide.
 dependencies = ["numpy>=2.1"]
