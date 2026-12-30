@@ -1,43 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
-import { type Index, Mind, Motion, unpack } from "../src/replay";
+import { expect, test } from "@playwright/test";
+import { type ForagingIndex, Mind, Motion } from "../src/replay";
+import { data, expectClose, load, open, python, seek, stat } from "./helpers";
 
-const data = (file: string) => readFileSync(`public/data/${file}`);
-const index: Index = JSON.parse(data("index.json").toString());
+const index: ForagingIndex = JSON.parse(data("index.json").toString());
 const last = index.replays[index.replays.length - 1];
-const load = (file: string) => {
-  const bytes = data(file);
-  return unpack(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer);
-};
-
-const python = (code: string) =>
-  JSON.parse(execFileSync("uv", ["run", "python", "-c", code], { cwd: "..", encoding: "utf8" }));
-
-function expectClose(actual: number[], expected: number[], tolerance: number) {
-  expect(actual).toHaveLength(expected.length);
-  const worst = Math.max(...actual.map((value, i) => Math.abs(value - expected[i])));
-  expect(worst).toBeLessThan(tolerance);
-}
-
-/** Opens the page paused at the start, and fails the test on any error or outside request. */
-async function open(page: Page) {
-  const problems: string[] = [];
-  page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
-  page.on("pageerror", (error) => problems.push(error.message));
-  page.on("request", (request) => {
-    if (!/^(http:\/\/localhost:|data:|blob:)/.test(request.url())) problems.push(request.url());
-  });
-  await page.goto("/");
-  await expect(page.locator("#play")).toBeEnabled();
-  if ((await page.locator("#play").textContent()) === "Pause") await page.locator("#play").click();
-  return problems;
-}
-
-const stat = (page: Page, side: string, name: string) =>
-  page.locator(`[data-side="${side}"] [data-stat="${name}"]`);
-const seek = (page: Page, step: number) => page.locator("#time").fill(String(step));
-
 test("recordings decode to the same world as in Python", async () => {
   const { agents, food, size, steps } = index.world;
   const motion = new Motion(await load(last.motion), agents, food, size);
@@ -46,10 +12,11 @@ test("recordings decode to the same world as in Python", async () => {
 import json, numpy as np
 from pathlib import Path
 from evolab.brains import network_policy
+from evolab.config import WorldConfig
 from evolab.replay import FULL, unpack
 d = Path("web/public/data")
 motion, mind = (unpack((d / f).read_bytes()) for f in ("${last.motion}", "${last.mind}"))
-act = network_policy(mind["genomes"][None].astype(float), ${index.hidden})
+act = network_policy(mind["genomes"][None].astype(float), WorldConfig(), ${index.hidden})
 frames = [0, 1, 500, ${steps}]
 print(json.dumps({
   "frames": frames,

@@ -16,7 +16,7 @@ test("the engine in the browser matches native Python and is fast enough", async
   await expect(status).not.toHaveAttribute("data-state", "running", { timeout: 90_000 });
   await expect(status).toHaveAttribute("data-state", "done");
   const results: BenchResult[] = JSON.parse((await status.getAttribute("data-detail"))!);
-  expect(results.map((r) => r.policy)).toEqual(["network", "greedy"]);
+  expect(results.map((r) => r.policy)).toEqual(["network", "greedy", "social"]);
 
   for (const browser of results) {
     const native: BenchResult = JSON.parse(
@@ -26,6 +26,12 @@ test("the engine in the browser matches native Python and is fast enough", async
       }),
     );
     expect(browser.eaten).toEqual(native.eaten);
+    expect(browser.gifts).toEqual(native.gifts);
+    expect(browser.heavy_eaten).toEqual(native.heavy_eaten);
+    if (browser.policy === "social") {
+      expect(Math.max(...native.gifts)).toBeGreaterThan(0); // the new rules did take part
+      expect(native.heavy_eaten[0]).toBeGreaterThan(0);
+    }
     expectClose(browser.position, native.position);
     expectClose(browser.energy, native.energy);
 

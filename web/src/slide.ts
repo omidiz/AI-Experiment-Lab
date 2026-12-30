@@ -25,10 +25,11 @@ function taper(points: [number, number][], width: number): Path2D {
 export class Slide {
   motion?: Motion;
   selected: number | null = null;
+  kin = new Set<number>(); // relatives of the selected creature
   private time = 0;
   private readonly canvas: HTMLCanvasElement;
   private readonly title: HTMLElement;
-  private readonly stat: (name: string) => HTMLElement;
+  private readonly stats: Map<string, HTMLElement>;
 
   constructor(
     root: HTMLElement,
@@ -37,19 +38,27 @@ export class Slide {
   ) {
     this.canvas = find("canvas", root);
     this.title = find("h2", root);
-    this.stat = (name) => find(`[data-stat="${name}"]`, root);
+    this.stats = new Map(
+      [...root.querySelectorAll<HTMLElement>("[data-stat]")].map((e) => [e.dataset.stat!, e]),
+    );
     this.canvas.addEventListener("click", (event) => this.pick(event));
     this.canvas.addEventListener("keydown", (event) => this.step(event));
   }
 
-  show(motion: Motion, generation: number) {
+  /** Pages show different numbers in the label; fill in those that are there. */
+  private stat(name: string, value: number) {
+    const element = this.stats.get(name);
+    if (element) element.textContent = String(value);
+  }
+
+  show(motion: Motion, title: string) {
     this.motion = motion;
-    this.title.textContent = `Generation ${generation}`;
-    this.stat("agents").textContent = String(motion.agents);
+    this.title.textContent = title;
+    this.stat("agents", motion.agents);
     this.canvas.setAttribute("role", "application");
     this.canvas.setAttribute(
       "aria-label",
-      `World of generation ${generation}. Press the arrow keys to choose a creature.`,
+      `World: ${title}. Press the arrow keys to choose a creature.`,
     );
   }
 
@@ -86,8 +95,9 @@ export class Slide {
     if (!motion) return;
     this.time = time;
     const frame = Math.floor(time);
-    this.stat("eaten").textContent = String(motion.eatenTotal[frame]);
-    this.stat("alive").textContent = String(motion.alive[frame]);
+    this.stat("eaten", motion.eatenTotal[frame]);
+    this.stat("alive", motion.alive[frame]);
+    this.stat("gifts", motion.giftsTotal[frame]);
 
     const { context: c, width } = prepare(this.canvas);
     const scale = width / motion.size;
@@ -109,6 +119,7 @@ export class Slide {
       if (agent !== this.selected) this.creature(c, agent, time, colours);
     }
     if (this.selected !== null) this.creature(c, this.selected, time, colours); // on top
+    this.gifts(c, time, colours);
   }
 
   /** Draw again on the opposite side when something overlaps an edge, since the edges are joined. */
@@ -119,6 +130,35 @@ export class Slide {
       for (const dy of [-size, 0, size]) {
         if (y + dy >= -reach && y + dy <= size + reach) draw(x + dx, y + dy);
       }
+    }
+  }
+
+  /** A line from each giver to its receiver, with a bead that travels along it. */
+  private gifts(c: CanvasRenderingContext2D, time: number, colours: Colours) {
+    const motion = this.motion!;
+    const frame = Math.floor(time);
+    const wrap = (d: number) => d - motion.size * Math.round(d / motion.size);
+    c.lineCap = "round";
+    for (let giver = 0; giver < motion.agents; giver++) {
+      const receiver = motion.receiver(giver, frame);
+      if (receiver < 0) continue;
+      const [x, y] = [motion.x(giver, time), motion.y(giver, time)];
+      const dx = wrap(motion.x(receiver, time) - x);
+      const dy = wrap(motion.y(receiver, time) - y);
+      const along = (time / 8) % 1; // eight steps from one end to the other
+      this.everywhere(x, y, 8, (px, py) => {
+        for (const [colour, extra] of [[colours.field, 0.5], [colours.gift, 0]] as const) {
+          c.strokeStyle = c.fillStyle = colour;
+          c.lineWidth = 0.5 + extra;
+          c.beginPath();
+          c.moveTo(px, py);
+          c.lineTo(px + dx, py + dy);
+          c.stroke();
+          c.beginPath();
+          c.arc(px + dx * along, py + dy * along, 0.75 + extra / 2, 0, 7);
+          c.fill();
+        }
+      });
     }
   }
 
@@ -162,6 +202,16 @@ export class Slide {
         c.beginPath();
         c.arc(0, 0, radius + 1.4, 0, 7);
         c.stroke();
+      }
+      if (this.kin.has(agent)) {
+        c.globalAlpha = 1;
+        c.strokeStyle = colours.ink;
+        c.lineWidth = 0.3;
+        c.setLineDash([0.8, 0.8]);
+        c.beginPath();
+        c.arc(0, 0, radius + 1.2, 0, 7);
+        c.stroke();
+        c.setLineDash([]);
       }
       if (tail.length > 2) {
         c.globalAlpha = 0.4;

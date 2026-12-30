@@ -30,8 +30,8 @@ export class Inspector {
     senses.append(svg("path", { d: "M0,-9 L6,7 L-6,7 Z", class: "self" }));
   }
 
-  open(agent: number, generation: number) {
-    this.title.textContent = `Creature ${agent + 1} of generation ${generation}`;
+  open(agent: number, origin: string) {
+    this.title.textContent = `Creature ${agent + 1} ${origin}`;
     find<HTMLElement>("#inspector-empty").hidden = true;
     find<HTMLElement>("#inspector-body").hidden = false;
   }
@@ -50,7 +50,7 @@ export class Inspector {
       this.arc(this.others[k], k, thought.senses[this.inputs.others + k]);
     }
     this.wiring(thought, alive, colours);
-    const [speed, turn] = thought.action;
+    const [speed, turn, give] = thought.action;
     const degrees = Math.round((Math.abs(turn) * this.maxTurn * 180) / Math.PI);
     find("#thrust").textContent = alive ? `${Math.round(speed * 100)}%` : "None";
     find("#turn").textContent = !alive
@@ -58,6 +58,7 @@ export class Inspector {
       : degrees === 0
         ? "Straight on"
         : `${degrees}° ${turn > 0 ? "right" : "left"}`;
+    if (give !== undefined) find("#give").textContent = alive && give > 0 ? "Yes, if near" : "No";
   }
 
   /** The creature knows only direction and distance, so mark the whole sector at that distance. */
@@ -81,7 +82,7 @@ export class Inspector {
     const inputY = (i: number) =>
       ((i + 0.5 + (i >= inputs.others ? 1 : 0) + (i >= inputs.energy ? 1 : 0)) / rows) * height;
     const neuronY = (j: number) => ((j + 0.5) / neurons.length) * height;
-    const outputY = (k: number) => height * (k === 0 ? 0.35 : 0.65);
+    const outputY = (k: number) => (height * (k + 1)) / (action.length + 1);
 
     const connect = (
       values: Float32Array,
@@ -104,7 +105,7 @@ export class Inspector {
     };
     if (alive) {
       connect(inward, neurons.length, (i) => [left, inputY(i)], (j) => [middle, neuronY(j)]);
-      connect(outward, 2, (j) => [middle, neuronY(j)], (k) => [right, outputY(k)]);
+      connect(outward, action.length, (j) => [middle, neuronY(j)], (k) => [right, outputY(k)]);
     }
 
     const node = (x: number, y: number, value: number, colour: string) => {
@@ -128,7 +129,7 @@ export class Inspector {
     });
     neurons.forEach((value, j) => node(middle, neuronY(j), value, sign(value)));
     node(right, outputY(0), action[0], colours.push);
-    node(right, outputY(1), action[1], sign(action[1]));
+    for (let k = 1; k < action.length; k++) node(right, outputY(k), action[k], sign(action[k]));
 
     c.globalAlpha = 1;
     c.fillStyle = colours.muted;
@@ -140,7 +141,8 @@ export class Inspector {
     c.fillText("Energy", left - 12, inputY(inputs.energy));
     c.fillText("Speed", left - 12, inputY(inputs.speed));
     c.textAlign = "left";
-    c.fillText("Speed", right + 11, outputY(0));
-    c.fillText("Turn", right + 11, outputY(1));
+    ["Speed", "Turn", "Give"].slice(0, action.length).forEach((name, k) => {
+      c.fillText(name, right + 11, outputY(k));
+    });
   }
 }

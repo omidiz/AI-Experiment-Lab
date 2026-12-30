@@ -1,15 +1,12 @@
 // Reads the files written by src/evolab/replay.py. Free of DOM code, so tests can import it.
 
-export interface Index {
-  world: { size: number; agents: number; food: number; steps: number; vision: number; max_turn: number };
-  hidden: number;
-  inputs: Inputs;
-  world_seed: number;
-  replayed_run: string;
-  replays: ReplayEntry[];
-  history: Record<string, number[]>;
-  baselines: Record<string, number>;
-  tested: { worlds: number; runs: number; first_generation: number; last_generation: number };
+export interface World {
+  size: number;
+  agents: number;
+  food: number;
+  steps: number;
+  vision: number;
+  max_turn: number;
 }
 
 export interface Inputs {
@@ -19,14 +16,60 @@ export interface Inputs {
   energy: number;
   speed: number;
   size: number;
+  /** Decisions: speed, turn and, in worlds with giving, whether to give. */
+  outputs: number;
 }
 
-export interface ReplayEntry {
-  generation: number;
+export interface BaseReplay {
   motion: string;
   mind: string;
   eaten: number;
   alive: number;
+  /** Family number of every creature, where families matter. */
+  relatives?: number[];
+}
+
+export interface BaseIndex {
+  world: World;
+  hidden: number;
+  inputs: Inputs;
+}
+
+export interface GenerationReplay extends BaseReplay {
+  generation: number;
+}
+
+export interface ForagingIndex extends BaseIndex {
+  replayed_run: string;
+  replays: GenerationReplay[];
+  history: Record<string, number[]>;
+  baselines: Record<string, number>;
+  tested: { worlds: number; runs: number; first_generation: number; last_generation: number };
+}
+
+export interface FamilyReplay extends BaseReplay {
+  condition: string;
+  family: number;
+  gifts: number;
+}
+
+export interface Condition {
+  family: number;
+  relatedness: number;
+  seeds: number[];
+  values: number[];
+  interval_95: [number, number];
+}
+
+export interface Result {
+  conditions: Record<string, Condition>;
+}
+
+export interface CooperationIndex extends BaseIndex {
+  generations: number;
+  replays: FamilyReplay[];
+  giving: Result;
+  heavy: Result;
 }
 
 type Numbers = Uint8Array | Uint16Array | Float32Array;
@@ -82,6 +125,8 @@ export class Motion {
   readonly eatenTotal: Uint16Array;
   readonly alive: Uint16Array;
   readonly mealFrames: number[][]; // per agent, ascending
+  readonly giftsTotal: Uint32Array;
+  private readonly receivers: Int16Array; // frame, giver: the receiver or -1
 
   constructor(
     arrays: Record<string, Numbers>,
@@ -124,6 +169,17 @@ export class Motion {
       this.eatenTotal[frame] = m;
       for (let a = 0; a < agents; a++) if (this.energy(a, frame) > 0) this.alive[frame]++;
     }
+
+    this.receivers = new Int16Array(frames * agents).fill(-1);
+    this.giftsTotal = new Uint32Array(frames);
+    const gifts = arrays.gifts ?? new Uint16Array(0); // step, giver, receiver
+    const given = gifts.length / 3;
+    for (let frame = 0, g = 0; frame < frames; frame++) {
+      for (; g < given && gifts[g] === frame; g++) {
+        this.receivers[frame * agents + gifts[given + g]] = gifts[2 * given + g];
+      }
+      this.giftsTotal[frame] = g;
+    }
   }
 
   private blend(values: Numbers, row: number, time: number, range: number): number {
@@ -146,6 +202,11 @@ export class Motion {
     return this.eatenBy[frame * this.agents + agent];
   }
 
+  /** Whom the creature gave energy to in the step that led to this frame, or -1. */
+  receiver(agent: number, frame: number): number {
+    return this.receivers[frame * this.agents + agent];
+  }
+
   foodAt(item: number, frame: number): [number, number] {
     const i = (frame * this.items + item) * 2;
     return [(this.food[i] / FULL) * this.size, (this.food[i + 1] / FULL) * this.size];
@@ -155,8 +216,8 @@ export class Motion {
 export interface Thought {
   senses: Float32Array;
   neurons: Float32Array;
-  /** Speed from 0 to 1, turn from -1 to 1. */
-  action: [number, number];
+  /** Speed from 0 to 1, turn from -1 to 1 and, if possible, giving: yes when positive. */
+  action: number[];
   /** Contribution of every connection: input by neuron, then neuron by output. */
   inward: Float32Array;
   outward: Float32Array;
@@ -198,12 +259,14 @@ export class Mind {
       neurons[j] = Math.tanh(sum);
     }
     const second = (n + 1) * h;
-    const outward = new Float32Array(h * 2);
-    const [thrust, turn] = [0, 1].map((k) => {
-      let sum = gene(second + 2 * h + k);
-      for (let j = 0; j < h; j++) sum += outward[j * 2 + k] = neurons[j] * gene(second + j * 2 + k);
+    const m = this.inputs.outputs;
+    const outward = new Float32Array(h * m);
+    const action = Array.from({ length: m }, (_, k) => {
+      let sum = gene(second + m * h + k);
+      for (let j = 0; j < h; j++) sum += outward[j * m + k] = neurons[j] * gene(second + j * m + k);
       return Math.tanh(sum);
     });
-    return { senses, neurons, action: [(thrust + 1) / 2, turn], inward, outward };
+    action[0] = (action[0] + 1) / 2;
+    return { senses, neurons, action, inward, outward };
   }
 }

@@ -138,6 +138,12 @@ def _export(args: argparse.Namespace) -> None:
         )
 
 
+def _export_study(args: argparse.Namespace) -> None:
+    giving, heavy = (json.loads(path.read_text(encoding="utf-8")) for path in args.results)
+    for replay in study.export_study(args.directory, giving, heavy, args.out)["replays"]:
+        print(f"{replay['condition']:<10} gifts {replay['gifts']:>5}  food {replay['eaten']:>4}")
+
+
 def _call(function: Callable, *args: object) -> object:
     return function(*args)
 
@@ -198,6 +204,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     p.add_argument("--out", type=Path, default=Path("web/public/data"))
     p.set_defaults(run=_export)
+
+    p = commands.add_parser("export-study", help="write the data of the page about cooperation")
+    p.add_argument("directory", type=Path, help="runs of the study about giving")
+    p.add_argument("--results", type=Path, nargs=2, required=True, metavar=("GIVING", "HEAVY"))
+    p.add_argument("--out", type=Path, default=Path("web/public/data/cooperation"))
+    p.set_defaults(run=_export_study)
 
     p = commands.add_parser("bench", help="measure simulation speed")
     p.add_argument("--steps", type=int, default=300)

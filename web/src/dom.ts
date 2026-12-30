@@ -27,6 +27,7 @@ export function readColours() {
     creature: get("creature"),
     nucleus: get("nucleus"),
     food: get("food"),
+    gift: get("gift"),
     push: get("push"),
     pull: get("pull"),
   };

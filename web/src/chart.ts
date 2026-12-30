@@ -1,5 +1,5 @@
 import { find, svg } from "./dom";
-import type { Index } from "./replay";
+import type { ForagingIndex } from "./replay";
 
 const HEIGHT = 260;
 const MARGIN = { top: 14, right: 16, bottom: 12, left: 34 };
@@ -21,7 +21,7 @@ export class Chart {
   private selected: number;
 
   constructor(
-    private readonly index: Index,
+    private readonly index: ForagingIndex,
     private readonly choose: (generation: number) => void,
   ) {
     this.runs = Object.keys(index.history);

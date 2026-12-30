@@ -9,8 +9,9 @@ A study file is a normal experiment file plus
 
 from __future__ import annotations
 
+import json
 import tomllib
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +20,7 @@ from evolab.brains import network_policy
 from evolab.config import ExperimentConfig, parse_config
 from evolab.evolution import assign_groups, net_energy
 from evolab.policies import rollout
+from evolab.replay import input_layout, pack, record
 from evolab.runner import FIRST_TEST_SEED, load_population, read_config, saved_generations
 
 RESAMPLES = 20_000
@@ -115,3 +117,48 @@ def summarise(study: Study, rows: dict[str, dict[int, dict[str, float]]]) -> dic
             }
         )
     return result
+
+
+def export_study(runs: Path, giving: dict, heavy: dict, out: Path) -> dict:
+    """Write what the page about cooperation shows: both results, and one world of each family size.
+
+    As on the main page, the world is the first test world of the first run, not a chosen one.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    replays = []
+    for name, condition in giving["conditions"].items():
+        run = runs / name / f"seed-{min(condition['seeds'])}"
+        config = read_config(run)
+        if config.world.gift_cost == 0:
+            continue
+        genomes = load_population(run, saved_generations(run)[-1])
+        family_numbers = assign_groups(config, np.random.default_rng(0))[0]
+        hidden = config.evolution.hidden
+        recording = record(config.world, FIRST_TEST_SEED, genomes[family_numbers], hidden)
+        files = {}
+        for part in ("motion", "mind"):
+            files[part] = f"{part}-{name}.bin"
+            (out / files[part]).write_bytes(pack(getattr(recording, part)))
+        world = recording.world
+        replays.append(
+            {
+                "condition": name,
+                "family": config.evolution.family,
+                "relatives": family_numbers.tolist(),
+                **files,
+                "eaten": int(world.eaten.sum()),
+                "alive": int(world.alive.sum()),
+                "gifts": int(world.gifts.sum()),
+            }
+        )
+    index = {
+        "world": asdict(config.world),
+        "generations": config.evolution.generations,
+        "hidden": config.evolution.hidden,
+        "inputs": input_layout(config.world),
+        "replays": replays,
+        "giving": giving,
+        "heavy": heavy,
+    }
+    (out / "index.json").write_text(json.dumps(index) + "\n", encoding="utf-8")
+    return index

@@ -24,7 +24,7 @@ async function main() {
 import json, sys
 sys.path.insert(0, "/lib/engine")
 from evolab.bench import bench
-json.dumps([bench(policy="network"), bench(policy="greedy")])
+json.dumps([bench(policy="network"), bench(policy="greedy"), bench(policy="social")])
 `);
   send({ type: "result", results: JSON.parse(json) });
 }
