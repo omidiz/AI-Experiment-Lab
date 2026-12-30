@@ -5,6 +5,8 @@ export interface World {
   agents: number;
   food: number;
   steps: number;
+  /** Side of the area in which heavy food is shared. */
+  heavy_radius: number;
   vision: number;
   max_turn: number;
 }
@@ -15,9 +17,13 @@ export interface Inputs {
   others: number;
   energy: number;
   speed: number;
+  /** Start of the senses for heavy food, where it exists. */
+  heavy: number | null;
   size: number;
-  /** Decisions: speed, turn and, in worlds with giving, whether to give. */
+  /** Number of decisions: speed, turn and, where possible, whether to give and to attack. */
   outputs: number;
+  give: number | null;
+  attack: number | null;
 }
 
 export interface BaseReplay {
@@ -47,13 +53,16 @@ export interface ForagingIndex extends BaseIndex {
   tested: { worlds: number; runs: number; first_generation: number; last_generation: number };
 }
 
-export interface FamilyReplay extends BaseReplay {
+export interface StudyReplay extends BaseReplay {
   condition: string;
   family: number;
   gifts: number;
+  attacks: number;
+  heavy_eaten: number;
 }
 
 export interface Condition {
+  means: Record<string, number>;
   family: number;
   relatedness: number;
   seeds: number[];
@@ -65,11 +74,10 @@ export interface Result {
   conditions: Record<string, Condition>;
 }
 
-export interface CooperationIndex extends BaseIndex {
+export interface StudyIndex extends BaseIndex {
   generations: number;
-  replays: FamilyReplay[];
-  giving: Result;
-  heavy: Result;
+  replays: StudyReplay[];
+  results: Record<string, Result>;
 }
 
 type Numbers = Uint8Array | Uint16Array | Float32Array;
@@ -111,6 +119,38 @@ export async function unpack(data: ArrayBuffer): Promise<Record<string, Numbers>
 
 const FULL = 65536;
 
+/** Where every item was in every frame: frame, item, xy. ``regrown`` lists step, item, x, y. */
+function follow(first: Numbers, regrown: Numbers, frames: number): Uint16Array {
+  const row = first.length;
+  const places = new Uint16Array(frames * row);
+  places.set(first);
+  const events = regrown.length / 4;
+  for (let frame = 1, e = 0; frame < frames; frame++) {
+    const here = frame * row;
+    places.copyWithin(here, here - row, here);
+    for (; e < events && regrown[e] === frame; e++) {
+      const item = regrown[events + e];
+      places[here + 2 * item] = regrown[2 * events + e];
+      places[here + 2 * item + 1] = regrown[3 * events + e];
+    }
+  }
+  return places;
+}
+
+/** Events (step, from, to) as a table, frame by agent: whom each one acted on, or -1. */
+function targets(events: Numbers | undefined, frames: number, agents: number) {
+  const table = new Int16Array(frames * agents).fill(-1);
+  const total = new Uint32Array(frames);
+  const count = (events?.length ?? 0) / 3;
+  for (let frame = 0, e = 0; frame < frames; frame++) {
+    for (; events && e < count && events[e] === frame; e++) {
+      table[frame * agents + events[count + e]] = events[2 * count + e];
+    }
+    total[frame] = e;
+  }
+  return { table, total };
+}
+
 /** Difference on a circle of 65536 units, from -32768 to 32767. */
 const around = (from: number, to: number) => ((to - from) << 16) >> 16;
 
@@ -120,18 +160,23 @@ export class Motion {
   private readonly position: Numbers;
   private readonly heading: Numbers;
   private readonly energies: Numbers;
-  private readonly food: Uint16Array; // frame, item, xy
+  readonly items: number;
+  readonly heavyItems: number;
+  private readonly food: Uint16Array;
+  private readonly heavy: Uint16Array;
   private readonly eatenBy: Uint16Array; // frame, agent
   readonly eatenTotal: Uint16Array;
   readonly alive: Uint16Array;
   readonly mealFrames: number[][]; // per agent, ascending
   readonly giftsTotal: Uint32Array;
-  private readonly receivers: Int16Array; // frame, giver: the receiver or -1
+  readonly attacksTotal: Uint32Array;
+  readonly heavyTotal: Uint32Array;
+  private readonly receivers: Int16Array;
+  private readonly victims: Int16Array;
 
   constructor(
     arrays: Record<string, Numbers>,
     readonly agents: number,
-    readonly items: number,
     readonly size: number,
   ) {
     this.position = arrays.position;
@@ -139,18 +184,17 @@ export class Motion {
     this.energies = arrays.energy;
     const frames = (this.frames = this.heading.length / agents);
 
-    this.food = new Uint16Array(frames * items * 2);
-    this.food.set(arrays.first_food);
-    const { regrown, meals } = arrays;
-    const events = regrown.length / 4;
-    for (let frame = 1, e = 0; frame < frames; frame++) {
-      const here = frame * items * 2;
-      this.food.copyWithin(here, here - items * 2, here);
-      for (; e < events && regrown[e] === frame; e++) {
-        const item = regrown[events + e];
-        this.food[here + 2 * item] = regrown[2 * events + e];
-        this.food[here + 2 * item + 1] = regrown[3 * events + e];
-      }
+    const none = new Uint16Array(0);
+    const { regrown, meals, first_food, first_heavy = none, heavy_regrown = none } = arrays;
+    this.items = first_food.length / 2;
+    this.food = follow(first_food, regrown, frames);
+    this.heavyItems = first_heavy.length / 2;
+    this.heavy = follow(first_heavy, heavy_regrown, frames);
+    this.heavyTotal = new Uint32Array(frames);
+    const shared = heavy_regrown.length / 4;
+    for (let frame = 0, e = 0; frame < frames; frame++) {
+      while (e < shared && heavy_regrown[e] === frame) e++;
+      this.heavyTotal[frame] = e;
     }
 
     this.eatenBy = new Uint16Array(frames * agents);
@@ -170,16 +214,8 @@ export class Motion {
       for (let a = 0; a < agents; a++) if (this.energy(a, frame) > 0) this.alive[frame]++;
     }
 
-    this.receivers = new Int16Array(frames * agents).fill(-1);
-    this.giftsTotal = new Uint32Array(frames);
-    const gifts = arrays.gifts ?? new Uint16Array(0); // step, giver, receiver
-    const given = gifts.length / 3;
-    for (let frame = 0, g = 0; frame < frames; frame++) {
-      for (; g < given && gifts[g] === frame; g++) {
-        this.receivers[frame * agents + gifts[given + g]] = gifts[2 * given + g];
-      }
-      this.giftsTotal[frame] = g;
-    }
+    ({ table: this.receivers, total: this.giftsTotal } = targets(arrays.gifts, frames, agents));
+    ({ table: this.victims, total: this.attacksTotal } = targets(arrays.attacks, frames, agents));
   }
 
   private blend(values: Numbers, row: number, time: number, range: number): number {
@@ -207,16 +243,24 @@ export class Motion {
     return this.receivers[frame * this.agents + agent];
   }
 
-  foodAt(item: number, frame: number): [number, number] {
-    const i = (frame * this.items + item) * 2;
-    return [(this.food[i] / FULL) * this.size, (this.food[i + 1] / FULL) * this.size];
+  /** Whom the creature attacked in the step that led to this frame, or -1. */
+  victim(agent: number, frame: number): number {
+    return this.victims[frame * this.agents + agent];
   }
+
+  private place(places: Uint16Array, i: number): [number, number] {
+    return [(places[i] / FULL) * this.size, (places[i + 1] / FULL) * this.size];
+  }
+
+  foodAt = (item: number, frame: number) => this.place(this.food, (frame * this.items + item) * 2);
+  heavyAt = (item: number, frame: number) =>
+    this.place(this.heavy, (frame * this.heavyItems + item) * 2);
 }
 
 export interface Thought {
   senses: Float32Array;
   neurons: Float32Array;
-  /** Speed from 0 to 1, turn from -1 to 1 and, if possible, giving: yes when positive. */
+  /** Speed from 0 to 1, turn from -1 to 1 and, if possible, giving and attacking: yes when positive. */
   action: number[];
   /** Contribution of every connection: input by neuron, then neuron by output. */
   inward: Float32Array;

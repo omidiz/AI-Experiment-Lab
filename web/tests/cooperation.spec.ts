@@ -1,15 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { type CooperationIndex, Mind, Motion } from "../src/replay";
+import { type StudyIndex, Mind, Motion } from "../src/replay";
 import { data, expectClose, load, open, python, seek, stat } from "./helpers";
 
 const folder = "cooperation/";
-const index: CooperationIndex = JSON.parse(data(`${folder}index.json`).toString());
-const { agents, food, size, steps } = index.world;
+const index: StudyIndex = JSON.parse(data(`${folder}index.json`).toString());
+const { agents, size, steps } = index.world;
 const strangers = index.replays.find((r) => r.family === 1)!;
 const largest = index.replays[index.replays.length - 1];
 
 test("gifts and decisions decode to the same as in Python", async () => {
-  const motion = new Motion(await load(folder + largest.motion), agents, food, size);
+  const motion = new Motion(await load(folder + largest.motion), agents, size);
   const mind = new Mind(await load(folder + largest.mind), agents, index.inputs, index.hidden);
   expect(motion.giftsTotal[steps]).toBe(largest.gifts);
   const expected = python(`
@@ -48,12 +48,12 @@ test("the slides end with the numbers Python counted, for every family size", as
 
 test("the charts show every run", async ({ page }) => {
   await open(page, "/cooperation.html");
-  const count = (result: CooperationIndex["giving"], names: string[]) =>
+  const count = (result: StudyIndex["results"][string], names: string[]) =>
     names.reduce((sum, name) => sum + result.conditions[name].values.length, 0);
   const families = index.replays.map((r) => r.condition);
-  await expect(page.locator("#giving-chart .run-dot")).toHaveCount(count(index.giving, families));
+  await expect(page.locator("#giving-chart .run-dot")).toHaveCount(count(index.results.giving, families));
   await expect(page.locator("#heavy-chart .run-dot")).toHaveCount(
-    count(index.heavy, Object.keys(index.heavy.conditions)),
+    count(index.results.heavy, Object.keys(index.results.heavy.conditions)),
   );
 });
 

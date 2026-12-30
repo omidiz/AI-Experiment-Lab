@@ -7,6 +7,7 @@ export interface BenchResult {
   steps_per_second: number;
   eaten: number[];
   gifts: number[];
+  attacks: number[];
   heavy_eaten: number[];
   position: number[];
   energy: number[];

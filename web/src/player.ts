@@ -42,6 +42,8 @@ export interface Page<R extends BaseReplay> {
   title: (replay: R) => string;
   /** Completes "Creature 5 ...". */
   origin: (replay: R) => string;
+  /** Mark the family of the selected creature. */
+  families?: boolean;
 }
 
 /**
@@ -56,7 +58,7 @@ export async function play<R extends BaseReplay>(page: Page<R>): Promise<(replay
   const speed = find<HTMLSelectElement>("#speed");
   const best = find<HTMLButtonElement>("#best");
   const read = async (file: string) => unpack(await (await get(page.folder + file)).arrayBuffer());
-  const loadMotion = remember(async (file) => new Motion(await read(file), world.agents, world.food, world.size));
+  const loadMotion = remember(async (file) => new Motion(await read(file), world.agents, world.size));
   const loadMind = remember(async (file) => new Mind(await read(file), world.agents, inputs, hidden));
 
   let time = 0;
@@ -80,7 +82,7 @@ export async function play<R extends BaseReplay>(page: Page<R>): Promise<(replay
       slides[each].selected = each === side ? agent : null;
       slides[each].kin = new Set();
     }
-    relatives?.forEach((family, other) => {
+    if (page.families) relatives?.forEach((family, other) => {
       if (other !== agent && family === relatives[agent]) slides[side].kin.add(other);
     });
     inspector.open(agent, page.origin(shown[side]));

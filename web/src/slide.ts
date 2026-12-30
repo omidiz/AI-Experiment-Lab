@@ -98,21 +98,36 @@ export class Slide {
     this.stat("eaten", motion.eatenTotal[frame]);
     this.stat("alive", motion.alive[frame]);
     this.stat("gifts", motion.giftsTotal[frame]);
+    this.stat("attacks", motion.attacksTotal[frame]);
+    this.stat("heavy", motion.heavyTotal[frame]);
 
     const { context: c, width } = prepare(this.canvas);
     const scale = width / motion.size;
     c.scale(scale, scale); // from here on, lengths are world units
 
-    c.fillStyle = colours.food;
+    // A diamond, so that shape as well as colour tells food from creatures.
+    const diamond = (x: number, y: number, r: number) => {
+      c.beginPath();
+      c.moveTo(x, y - r);
+      c.lineTo(x + 0.8 * r, y);
+      c.lineTo(x, y + r);
+      c.lineTo(x - 0.8 * r, y);
+      c.closePath();
+    };
+    c.fillStyle = c.strokeStyle = colours.food;
     for (let item = 0; item < motion.items; item++) {
-      const [x, y] = motion.foodAt(item, frame);
-      this.everywhere(x, y, 1, (px, py) => {
-        c.beginPath(); // a diamond, so that shape as well as colour tells food from creatures
-        c.moveTo(px, py - 1);
-        c.lineTo(px + 0.8, py);
-        c.lineTo(px, py + 1);
-        c.lineTo(px - 0.8, py);
+      this.everywhere(...motion.foodAt(item, frame), 1, (x, y) => {
+        diamond(x, y, 1);
         c.fill();
+      });
+    }
+    c.lineWidth = 0.4;
+    for (let item = 0; item < motion.heavyItems; item++) {
+      this.everywhere(...motion.heavyAt(item, frame), 3, (x, y) => {
+        diamond(x, y, 1.7);
+        c.fill();
+        diamond(x, y, 2.6);
+        c.stroke();
       });
     }
     for (let agent = 0; agent < motion.agents; agent++) {
@@ -120,7 +135,10 @@ export class Slide {
     }
     if (this.selected !== null) this.creature(c, this.selected, time, colours); // on top
     this.gifts(c, time, colours);
+    this.attacks(c, time, colours);
   }
+
+  private wrap = (d: number) => d - this.motion!.size * Math.round(d / this.motion!.size);
 
   /** Draw again on the opposite side when something overlaps an edge, since the edges are joined. */
   private everywhere(x: number, y: number, reach: number, draw: (x: number, y: number) => void) {
@@ -137,7 +155,7 @@ export class Slide {
   private gifts(c: CanvasRenderingContext2D, time: number, colours: Colours) {
     const motion = this.motion!;
     const frame = Math.floor(time);
-    const wrap = (d: number) => d - motion.size * Math.round(d / motion.size);
+    const { wrap } = this;
     c.lineCap = "round";
     for (let giver = 0; giver < motion.agents; giver++) {
       const receiver = motion.receiver(giver, frame);
@@ -162,6 +180,43 @@ export class Slide {
     }
   }
 
+  /** A jagged line from each attacker to a dot on its victim. It flickers while the attack lasts. */
+  private attacks(c: CanvasRenderingContext2D, time: number, colours: Colours) {
+    const motion = this.motion!;
+    const frame = Math.floor(time);
+    c.lineCap = c.lineJoin = "round";
+    for (let attacker = 0; attacker < motion.agents; attacker++) {
+      const victim = motion.victim(attacker, frame);
+      if (victim < 0) continue;
+      const [x, y] = [motion.x(attacker, time), motion.y(attacker, time)];
+      const dx = this.wrap(motion.x(victim, time) - x);
+      const dy = this.wrap(motion.y(victim, time) - y);
+      const length = Math.hypot(dx, dy) || 1;
+      const side = Math.floor(time / 4) % 2 ? 0.7 : -0.7;
+      const teeth = Math.max(3, Math.round(length / 0.9));
+      this.everywhere(x, y, 8, (px, py) => {
+        c.beginPath();
+        c.moveTo(px, py);
+        for (let i = 1; i < teeth; i++) {
+          const out = i % 2 ? side : -side;
+          c.lineTo(px + (dx * i) / teeth - (dy / length) * out, py + (dy * i) / teeth + (dx / length) * out);
+        }
+        c.lineTo(px + dx, py + dy);
+        for (const [colour, width] of [[colours.field, 1.1], [colours.attack, 0.5]] as const) {
+          c.strokeStyle = colour;
+          c.lineWidth = width;
+          c.stroke();
+        }
+        for (const [colour, radius] of [[colours.field, 1.05], [colours.attack, 0.75]] as const) {
+          c.fillStyle = colour;
+          c.beginPath();
+          c.arc(px + dx, py + dy, radius, 0, 7);
+          c.fill();
+        }
+      });
+    }
+  }
+
   private creature(c: CanvasRenderingContext2D, agent: number, time: number, colours: Colours) {
     const motion = this.motion!;
     const frame = Math.floor(time);
@@ -171,7 +226,7 @@ export class Slide {
     const angle = motion.angle(agent, time);
     const radius = bodyRadius(energy);
     const alive = energy > 0;
-    const wrap = (d: number) => d - motion.size * Math.round(d / motion.size);
+    const { wrap } = this;
 
     const tail: [number, number][] = [[0, 0]];
     if (alive) {

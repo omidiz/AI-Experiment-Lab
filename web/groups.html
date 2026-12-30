@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Do they form groups? Small neural networks in a world where some food takes two to eat."
+    />
+    <title>Groups, AI Experiment Lab</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <nav aria-label="Experiments">
+        <a href="./index.html">Finding food</a>
+        <a href="./cooperation.html">Cooperation</a>
+        <a href="./competition.html">Competition</a>
+        <a href="./groups.html" aria-current="page">Groups</a>
+      </nav>
+      <header>
+        <h1>GROUPS HEADLINE</h1>
+        <p>
+          Large food can only be eaten by two or more creatures together, who share it. Both slides show
+          worlds of clones that evolved with it. Those on the first slide never sensed anybody else; those
+          on the second did.
+        </p>
+      </header>
+
+      <p id="problem" role="alert" hidden></p>
+
+      <section id="slides" aria-label="Two worlds side by side">
+        <article class="slide" data-side="left">
+          <div class="label">
+            <h2>Blind to others</h2>
+            <p><strong data-stat="heavy">0</strong> shared</p>
+            <p><strong data-stat="eaten">0</strong> eaten alone</p>
+          </div>
+          <canvas tabindex="0"></canvas>
+        </article>
+        <article class="slide" data-side="right">
+          <div class="label">
+            <h2>Seeing others</h2>
+            <p><strong data-stat="heavy">0</strong> shared</p>
+            <p><strong data-stat="eaten">0</strong> eaten alone</p>
+          </div>
+          <canvas tabindex="0"></canvas>
+        </article>
+      </section>
+
+      <div id="transport">
+        <button id="play" type="button" disabled>Play</button>
+        <input id="time" type="range" min="0" max="1000" value="0" aria-label="Time" disabled />
+        <output id="clock" for="time">Step 0</output>
+        <label>
+          <span>Speed</span>
+          <select id="speed">
+            <option value="10">Slow</option>
+            <option value="30" selected>Normal</option>
+            <option value="120">Fast</option>
+          </select>
+        </label>
+      </div>
+      <ul class="key">
+        <li><span class="swatch creature"></span>Creature, larger when it has more energy</li>
+        <li><span class="swatch food"></span>Food</li>
+        <li><span class="swatch heavy"></span>Large food, eaten only together</li>
+      </ul>
+
+      <div id="detail">
+        <section id="distance" aria-labelledby="distance-title">
+          <h2 id="distance-title">DISTANCE TITLE</h2>
+          <p>
+            Distance to the closest other creature, after <span id="generations">150</span> generations, in
+            a world 50 wide. Each dot is one of <span id="runs">20</span> independent runs. Company is
+            useless when the large food is worth nothing.
+          </p>
+          <p>DISTANCE TEXT</p>
+          <div id="distance-chart" class="chart"></div>
+          <details>
+            <summary>Show the numbers</summary>
+            <div id="distance-table" class="table"></div>
+          </details>
+        </section>
+
+        <section id="inspector" aria-labelledby="inspector-title">
+          <h2 id="inspector-title" aria-live="polite">Look inside a creature</h2>
+          <div id="inspector-empty">
+            <p>Select a creature on either slide to see what it senses and how it decides.</p>
+            <button id="best" type="button" disabled>Show the best forager</button>
+          </div>
+          <div id="inspector-body" hidden>
+            <p id="inspector-state"></p>
+            <div class="figures">
+              <figure>
+                <svg id="senses" viewBox="-110 -110 220 220" role="img"></svg>
+                <figcaption>
+                  What it sees, facing up. An arc marks the closest
+                  <span class="word food">food</span> or <span class="word creature">creature</span>
+                  in that direction; nearer the centre is closer. A wide, pale arc is large food.
+                </figcaption>
+              </figure>
+              <figure>
+                <canvas id="network" class="tall" role="img"></canvas>
+                <figcaption>
+                  Its network right now: senses, 16 neurons, decision. Lines show the strongest
+                  signals, <span class="word push">pushing up</span> or
+                  <span class="word pull">pulling down</span>.
+                </figcaption>
+              </figure>
+            </div>
+            <dl id="decision">
+              <div><dt>Speed</dt><dd id="thrust"></dd></div>
+              <div><dt>Turn</dt><dd id="turn"></dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <section id="more" aria-labelledby="more-title">
+          <h2 id="more-title">MORE TITLE</h2>
+          <p>MORE TEXT</p>
+        </section>
+
+        <section id="method" aria-labelledby="method-title">
+          <h2 id="method-title">How this was tested</h2>
+          <p>METHOD</p>
+        </section>
+      </div>
+
+      <footer>
+        <p>
+          The slides replay one recorded world: the first test world of the first run, not the best one.
+        </p>
+        <p>
+          <a href="https://github.com/omidiz/AI-Experiment-Lab">Code and method</a>
+          <a href="./check.html">Run the engine in this browser</a>
+        </p>
+      </footer>
+    </main>
+    <script type="module" src="/src/groups.ts"></script>
+  </body>
+</html>
