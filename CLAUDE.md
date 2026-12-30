@@ -10,8 +10,9 @@
 - `uv run evolab export runs/foraging --results experiments/results/foraging.json` rebuilds
   `web/public/data`; needed after changing `replay.py` or the engine. Keep that folder under 5 MB.
 - `uv run evolab study experiments/giving.toml --seeds 0-19 --jobs 4 --save experiments/results/giving.json`
-  (same for `heavy.toml`; about 45 minutes each, continues if interrupted), then
-  `uv run evolab export-study runs/giving --results experiments/results/giving.json experiments/results/heavy.json`
+  (same for `heavy`, `competition` and `groups`; about an hour each, continues if interrupted), then
+  `uv run evolab export-study runs/<study> --show <conditions> --results <files> --out web/public/data/<page>`
+  (the three full commands are in the README)
 - In `web/`: `npm run build`, then `npm test` (tests the build, needs network for Pyodide)
 
 ## Rules
@@ -26,7 +27,9 @@
   together. `viewer.spec.ts` compares them.
 - Conditions of a study differ only in what they test: same genomes, lives and generations. `family` is
   how many copies of a genome share a world; agents cannot recognise kin.
-- `web/cooperation.html` states results in words: check them when `experiments/results/` changes.
+- `cooperation.html`, `competition.html` and `groups.html` in `web/` state results in words: check them, and
+  the README, when `experiments/results/` changes.
+- New world rules are off by default and must leave earlier genomes and recordings bitwise identical.
 - Colours live in `web/src/style.css`: violet is always a creature, pink always food.
 - Compare learned behaviour with `policies.BASELINES`. Worlds or runs are the samples, not agents.
 - Write down the hypothesis and metric of an experiment before running it; report negative results.

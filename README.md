@@ -8,11 +8,15 @@ the result in a browser.
 
 **[Watch it in the browser](https://omidiz.github.io/AI-Experiment-Lab/)**
 
-Two results so far, each from repeated runs with the success criteria fixed in advance:
+Four results so far, each from repeated runs with the success criteria fixed in advance:
 
 - Small neural networks [evolve to find food by sight](#result-evolution-discovers-foraging).
 - [Giving evolves only among close family](#result-giving-takes-family-eating-together-does-not), on
   the side of the line that Hamilton's rule predicts. Eating together evolves among strangers too.
+- [Plenty of food makes them peaceful](#result-plenty-makes-them-peaceful). That scarcity makes them
+  aggressive could not be shown.
+- [Seeing others drives them apart](#result-seeing-others-drives-them-apart), even where company pays.
+  We had predicted the opposite.
 
 ## Try it
 
@@ -99,7 +103,8 @@ once, so it should not take family.
 - The rule describes the average, not every run: in 2 of the 20 runs with families of 4, giving died
   out.
 - *Not predicted:* clones eat 60 more heavy items per world than strangers (56 to 63). Strangers stop
-  improving after about 25 generations. Why is open.
+  improving after about 25 generations. Why is open, but clones do not need to
+  [see each other](#result-seeing-others-drives-them-apart) for it.
 - That a gift is worth three times its cost is an assumption of the model. With another ratio the rule
   puts the line elsewhere, which was not tested.
 
@@ -111,6 +116,63 @@ uv run evolab study experiments/giving.toml --seeds 0-19 --jobs 4 --save experim
 
 ```bash
 uv run evolab study experiments/heavy.toml --seeds 0-19 --jobs 4 --save experiments/results/heavy.json
+```
+
+## Result: plenty makes them peaceful
+
+An agent can take 0.05 energy per step from the closest other one, but stands still while it does. The
+price of an attack is therefore the food missed in that time: 0.03 per step with 3 food items in the
+world, 0.14 with 30. The design is the same as above, and the predictions are in
+[`competition.toml`](experiments/competition.toml).
+
+| World | Predicted | Chances to attack that were used (95% interval) |
+|---|---|---|
+| 3 food items | more than its control: **not shown** | **64%** (59 to 67%) |
+| 3 food items, clones | less than control: held | **10%** (6 to 15%) |
+| 10 food items | no prediction | **7%** (4 to 11%) |
+| 30 food items | less than its control, and less than with 3: both held | **2%** (1 to 3%) |
+| Control: inert attacks, 3 food items | | 67% (52 to 81%) |
+| Control: inert attacks, 30 food items | | 54% (42 to 65%) |
+
+- Attacks without effect are ignored by evolution, so their rate drifts: single runs end anywhere from
+  6% to 99%. Real attacks with little food are not more common than that (difference −3 points, −23 to
+  +18), so the result is that plenty stops attacks, not that scarcity creates them.
+- *Not predicted:* with little food, agents that can rob eat 9% less than those with inert attacks.
+  Clones gain 22% more energy than strangers. Inequality barely differs between real and inert attacks,
+  and practically nobody starves.
+- That an attacker stands still is an assumption of the model, chosen because it gives attacks a price
+  that depends on the food around.
+
+## Result: seeing others drives them apart
+
+Agents around the same food look like a group without being one. The control is therefore a population
+that evolved in the same kind of world without sensing other agents. All live in families of 8 clones;
+heavy food, which takes two to eat, makes company valuable. The predictions are in
+[`groups.toml`](experiments/groups.toml).
+
+| Distance to the closest other agent | Blind to others (control) | Seeing others | Predicted |
+|---|---|---|---|
+| Heavy food worth 4: company pays | 5.3 (5.2 to 5.3) | **6.5** (6.4 to 6.6) | closer: **the opposite happened** |
+| Heavy food worth nothing | 6.8 (6.7 to 6.9) | **9.5** (9.4 to 9.6) | further apart: held |
+
+Agents placed at random would be 9.0 apart.
+
+- Where company pays they do stay close, but they do not need to see each other for it. Our reading,
+  not tested: clones react alike to the same food and meet there.
+- *Not predicted:* the blind eat as much heavy food as those who see (72 and 71 per world). Where
+  company is useless, seeing others brings 30% more normal food.
+- *Not predicted:* strangers, who see each other, are 8.1 apart with valuable heavy food and eat 11.5
+  of it. Whatever clones do better, it is not watching each other.
+- The runs that see others are those of `heavy.toml`, measured anew.
+
+Repeat both (about two hours on 4 cores):
+
+```bash
+uv run evolab study experiments/competition.toml --seeds 0-19 --jobs 4 --save experiments/results/competition.json
+```
+
+```bash
+uv run evolab study experiments/groups.toml --seeds 0-19 --jobs 4 --save experiments/results/groups.json
 ```
 
 ## Watch it
@@ -125,8 +187,8 @@ cd web && npm install && npm run dev
 
 Two worlds with the same start play side by side: random networks on the left, a generation of your
 choice on the right. Select a creature to see what it senses and how its network decides. What is
-shown is the first test world, not the best one. The page *Cooperation* does the same for strangers
-and families.
+shown is the first test world, not the best one. The pages *Cooperation*, *Competition* and
+*Groups* do the same for pairs of conditions.
 
 ![Learning curves, and the senses and network of one creature](docs/viewer.png)
 
@@ -137,7 +199,15 @@ uv run evolab export runs/foraging --results experiments/results/foraging.json
 ```
 
 ```bash
-uv run evolab export-study runs/giving --results experiments/results/giving.json experiments/results/heavy.json
+uv run evolab export-study runs/giving --show family_1,family_2,family_4,family_8 --results experiments/results/giving.json experiments/results/heavy.json --out web/public/data/cooperation
+```
+
+```bash
+uv run evolab export-study runs/competition --show scarce,medium,plenty,scarce_clones --results experiments/results/competition.json --out web/public/data/competition
+```
+
+```bash
+uv run evolab export-study runs/groups --show valuable_blind,valuable_seeing --results experiments/results/groups.json --out web/public/data/groups
 ```
 
 ## The world
@@ -146,8 +216,8 @@ uv run evolab export-study runs/giving --results experiments/results/giving.json
 - Living and moving cost energy. An agent whose energy reaches zero dies.
 - Each agent sees 8 directions around itself: the closest food and the closest other agent in each,
   plus its own energy and speed.
-- It controls two things: how fast to go and how much to turn. In the giving experiment it also decides
-  whether to give.
+- It controls two things: how fast to go and how much to turn. In some experiments it also decides
+  whether to give energy to the closest other agent, or to stand still and take some from it.
 - If several agents reach the same food, the closest one gets it.
 
 The same seed always gives the same history. All settings are in
@@ -166,6 +236,11 @@ the same result. The main page plays recordings instead, so it starts at once.
 - [x] Neural networks and evolution
 - [x] Browser viewer: replays, charts, a look inside an agent's network
 - [x] Social behaviour and the first experiment: when does cooperation appear?
-- [ ] Experiments on competition with attacks, group behaviour, path finding and changing resources
+- [x] Experiments on competition with attacks and on group behaviour
+- [ ] Experiments on path finding and changing resources
 - [ ] Reinforcement learning compared with evolution
 - [ ] Interactive playground
+
+## Licence
+
+[MIT](LICENSE)

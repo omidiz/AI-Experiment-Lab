@@ -20,7 +20,7 @@
         <a href="./groups.html">Groups</a>
       </nav>
       <header>
-        <h1>COMPETITION HEADLINE</h1>
+        <h1>With plenty of food, they stop robbing each other</h1>
         <p>
           These creatures can take energy from whoever is closest, but they have to stand still while they
           do it. An attack therefore costs the food they could have gathered in that time. On the first
@@ -70,13 +70,21 @@
 
       <div id="detail">
         <section id="attacking" aria-labelledby="attacking-title">
-          <h2 id="attacking-title">ATTACK TITLE</h2>
+          <h2 id="attacking-title">The more food there is, the less they attack</h2>
           <p>
             Share of the chances to attack that were used, after <span id="generations">150</span>
             generations. Each dot is one of <span id="runs">20</span> independent runs. Inert attacks take
             nothing and stop nobody. Choose a column to put on the second slide.
           </p>
-          <p>ATTACK TEXT</p>
+          <p>
+            An attack brings the same everywhere. What changes is the food missed by standing still: with
+            little food that is less than the loot, with plenty it is about three times as much.
+          </p>
+          <p>
+            With little food they use 64% of their chances, but that is no more than the 67% for attacks that
+            do nothing, which evolution ignores and which end up anywhere between 6% and 99%. So we can
+            show that plenty makes them peaceful, not that scarcity makes them aggressive.
+          </p>
           <div id="attack-chart" class="chart"></div>
           <details>
             <summary>Show the numbers</summary>
@@ -119,13 +127,37 @@
         </section>
 
         <section id="toll" aria-labelledby="toll-title">
-          <h2 id="toll-title">TOLL TITLE</h2>
-          <p>TOLL TEXT</p>
+          <h2 id="toll-title">Robbing leaves them all poorer</h2>
+          <p>
+            An attack only moves energy from one to the other, and nobody gathers food while standing still.
+            With little food, creatures that can rob eat 9% less than those whose attacks do nothing. Nobody
+            starves, and energy is not shared less equally.
+          </p>
+          <p>
+            Clones, who would only rob copies of themselves, attack at 10% of their chances and stay further
+            apart. They gain a fifth more energy than strangers in the same world.
+          </p>
+          <p>
+            We had made no predictions about these numbers.
+          </p>
         </section>
 
         <section id="method" aria-labelledby="method-title">
           <h2 id="method-title">How this was tested</h2>
-          <p>METHOD</p>
+          <p>
+            The predictions, the measure and the test were written down before the final runs. Three of four
+            held: fewer attacks than chance with plenty of food, fewer than chance among clones, and more with
+            little food than with plenty. The fourth, more attacks than chance with little food, did not.
+          </p>
+          <p>
+            Every condition gets 64 networks with 8 lives each per generation, in worlds of 8. Only the amount
+            of food, the effect of an attack and who lives with whom differ. Behaviour is measured in 64 worlds
+            never used in training. Attacks without effect show how much attacking appears by chance alone.
+          </p>
+          <p>
+            That an attacker has to stand still is a rule of this world. If attacking cost nothing, more food
+            would be no reason to stop.
+          </p>
         </section>
       </div>
 
