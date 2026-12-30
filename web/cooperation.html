@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Does cooperation evolve on its own? Small neural networks that can share energy, among strangers and among kin."
+    />
+    <title>Cooperation, AI Experiment Lab</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <nav aria-label="Experiments">
+        <a href="./index.html">Finding food</a>
+        <a href="./cooperation.html" aria-current="page">Cooperation</a>
+      </nav>
+      <header>
+        <h1>Would they feed a stranger?</h1>
+        <p>
+          These creatures can give energy to whoever is closest. The giver loses a little; the receiver
+          gains three times as much. On the first slide everyone lives among strangers. On the second,
+          they live in <span id="lead-family">families of 8</span> with identical networks. Nobody can
+          tell who is family.
+        </p>
+      </header>
+
+      <p id="problem" role="alert" hidden></p>
+
+      <section id="slides" aria-label="Two worlds side by side">
+        <article class="slide" data-side="left">
+          <div class="label">
+            <h2>Strangers</h2>
+            <p><strong data-stat="gifts">0</strong> gifts</p>
+            <p><strong data-stat="eaten">0</strong> eaten</p>
+          </div>
+          <canvas tabindex="0"></canvas>
+        </article>
+        <article class="slide" data-side="right">
+          <div class="label">
+            <h2>Families of 8</h2>
+            <p><strong data-stat="gifts">0</strong> gifts</p>
+            <p><strong data-stat="eaten">0</strong> eaten</p>
+          </div>
+          <canvas tabindex="0"></canvas>
+        </article>
+      </section>
+
+      <div id="transport">
+        <button id="play" type="button" disabled>Play</button>
+        <input id="time" type="range" min="0" max="1000" value="0" aria-label="Time" disabled />
+        <output id="clock" for="time">Step 0</output>
+        <label>
+          <span>Speed</span>
+          <select id="speed">
+            <option value="10">Slow</option>
+            <option value="30" selected>Normal</option>
+            <option value="120">Fast</option>
+          </select>
+        </label>
+      </div>
+      <ul class="key">
+        <li><span class="swatch creature"></span>Creature, larger when it has more energy</li>
+        <li><span class="swatch gift"></span>Gift, moving from giver to receiver</li>
+        <li><span class="swatch food"></span>Food</li>
+        <li><span class="swatch kin"></span>Family of the selected creature</li>
+      </ul>
+
+      <div id="detail">
+        <section id="giving" aria-labelledby="giving-title">
+          <h2 id="giving-title">Strangers stop giving, close family keeps giving</h2>
+          <p>
+            Share of the chances to give that were used, after <span id="generations">150</span>
+            generations. Each dot is one of <span id="runs">20</span> independent runs. Choose a family
+            size to put on the second slide.
+          </p>
+          <p>
+            Biology has a rule for this, named after W. D. Hamilton: giving spreads when relatedness
+            times the benefit is larger than the cost. A gift here is worth three times its cost, so
+            the line should lie at one third, and the runs change sides there. Not all of them: in 2 of
+            the 20 runs with families of 4, giving died out anyway.
+          </p>
+          <div id="giving-chart" class="chart"></div>
+          <details>
+            <summary>Show the numbers</summary>
+            <div id="giving-table" class="table"></div>
+          </details>
+        </section>
+
+        <section id="inspector" aria-labelledby="inspector-title">
+          <h2 id="inspector-title" aria-live="polite">Look inside a creature</h2>
+          <div id="inspector-empty">
+            <p>Select a creature on either slide to see what it senses and how it decides.</p>
+            <button id="best" type="button" disabled>Show the best forager</button>
+          </div>
+          <div id="inspector-body" hidden>
+            <p id="inspector-state"></p>
+            <div class="figures">
+              <figure>
+                <svg id="senses" viewBox="-110 -110 220 220" role="img"></svg>
+                <figcaption>
+                  What it sees, facing up. An arc marks the closest
+                  <span class="word food">food</span> or <span class="word creature">creature</span>
+                  in that direction; nearer the centre is closer.
+                </figcaption>
+              </figure>
+              <figure>
+                <canvas id="network" role="img"></canvas>
+                <figcaption>
+                  Its network right now: senses, 16 neurons, decision. Lines show the strongest
+                  signals, <span class="word push">pushing up</span> or
+                  <span class="word pull">pulling down</span>.
+                </figcaption>
+              </figure>
+            </div>
+            <dl id="decision">
+              <div><dt>Speed</dt><dd id="thrust"></dd></div>
+              <div><dt>Turn</dt><dd id="turn"></dd></div>
+              <div><dt>Give</dt><dd id="give"></dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <section id="heavy" aria-labelledby="heavy-title">
+          <h2 id="heavy-title">Eating together pays strangers too, but far less</h2>
+          <p>
+            In a second experiment nobody can give. Instead there is heavy food, eaten only when at
+            least two creatures are close to it, who share it. Both gain at once, so this should not
+            take family, and strangers do eat more of it than when it is worth nothing.
+          </p>
+          <p>
+            Clones eat six times as much as strangers. We had made no prediction about that gap and do
+            not know its cause yet.
+          </p>
+          <div id="heavy-chart" class="chart"></div>
+          <details>
+            <summary>Show the numbers</summary>
+            <div id="heavy-table" class="table"></div>
+          </details>
+        </section>
+
+        <section id="method" aria-labelledby="method-title">
+          <h2 id="method-title">How this was tested</h2>
+          <p>
+            The predictions, the measure and the test were written down before the final runs. All six
+            held, with intervals that are 95% certain for each experiment as a whole.
+          </p>
+          <p>
+            Every condition gets 64 networks with 8 lives each per generation, in worlds of 8. Only who
+            lives with whom differs. Behaviour is measured in 64 worlds never used in training. Gifts
+            without effect show how much giving appears by chance alone.
+          </p>
+          <p>
+            That a gift is worth more to the receiver than to the giver is an assumption of the model,
+            and family is assigned, not chosen. The result says what follows from that, not that real
+            animals work this way.
+          </p>
+        </section>
+      </div>
+
+      <footer>
+        <p>
+          The slides replay one recorded world: the first test world of the first run, not the best one.
+        </p>
+        <p>
+          <a href="https://github.com/omidiz/AI-Experiment-Lab">Code and method</a>
+          <a href="./check.html">Run the engine in this browser</a>
+        </p>
+      </footer>
+    </main>
+    <script type="module" src="/src/cooperation.ts"></script>
+  </body>
+</html>

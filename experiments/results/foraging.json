@@ -1,0 +1,49 @@
+{
+  "baselines": {
+    "random": 5.76875,
+    "straight": 10.65625,
+    "greedy": 38.803125
+  },
+  "runs": [
+    {
+      "run": "seed-0",
+      "generations": 200,
+      "first_generation": 5.028125,
+      "last_generation": 68.73125,
+      "last_generation_blind_to_food": 2.4890625,
+      "last_generation_blind_to_others": 54.5203125
+    },
+    {
+      "run": "seed-1",
+      "generations": 200,
+      "first_generation": 4.321875,
+      "last_generation": 69.8828125,
+      "last_generation_blind_to_food": 1.9453125,
+      "last_generation_blind_to_others": 54.0234375
+    },
+    {
+      "run": "seed-2",
+      "generations": 200,
+      "first_generation": 4.3515625,
+      "last_generation": 69.3375,
+      "last_generation_blind_to_food": 6.9171875,
+      "last_generation_blind_to_others": 54.45
+    },
+    {
+      "run": "seed-3",
+      "generations": 200,
+      "first_generation": 5.1421875,
+      "last_generation": 70.3078125,
+      "last_generation_blind_to_food": 6.2171875,
+      "last_generation_blind_to_others": 55.809375
+    },
+    {
+      "run": "seed-4",
+      "generations": 200,
+      "first_generation": 3.425,
+      "last_generation": 69.9625,
+      "last_generation_blind_to_food": 2.790625,
+      "last_generation_blind_to_others": 55.178125
+    }
+  ]
+}
