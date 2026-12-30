@@ -1,0 +1,5 @@
+# Tiny and fast; only checks that everything runs end to end.
+[world]
+agents = 8
+food = 10
+steps = 100

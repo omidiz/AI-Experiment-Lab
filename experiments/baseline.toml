@@ -1,0 +1,5 @@
+# Ordinary food only. Shows what can be reached without any learning.
+[world]
+agents = 32
+food = 40
+steps = 1000
